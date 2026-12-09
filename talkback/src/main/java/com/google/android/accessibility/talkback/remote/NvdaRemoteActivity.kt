@@ -16,6 +16,7 @@ import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.WindowManager
 import android.util.Size
+import android.util.TypedValue
 import android.util.Log
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -29,6 +30,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -113,7 +115,7 @@ class NvdaRemoteActivity : AppCompatActivity() {
     NvdaRemoteConnection.initialize(this)
     title = getString(R.string.nvda_remote_title)
     bindings = NvdaRemoteBindings(this)
-    computers = NvdaRemoteComputersDialog(this, ::dialog, { resumed && !screenLocked },
+    computers = NvdaRemoteComputersDialog(this, ::dialog, ::canShowDialogs,
       { message -> status.text = message; if (resumed) announce(message) },
       ::connectToComputer,
       { selectedComputer = null; saveComputer.isChecked = false; updateSaveComputerLabel() },
@@ -213,6 +215,14 @@ class NvdaRemoteActivity : AppCompatActivity() {
     formScroll = ScrollView(this).apply { addView(root) }
     content = FrameLayout(this).apply { addView(formScroll, FrameLayout.LayoutParams(-1, -1)) }
     setContentView(content)
+    // Android 15+ draws edge to edge, so the form would sit under the title bar: a double tap on
+    // the first buttons then lands on the title. Keep the form clear of the bars.
+    ViewCompat.setOnApplyWindowInsetsListener(formScroll) { view, insets ->
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      val actionBar = if (bars.top > 0 && supportActionBar?.isShowing == true) actionBarHeight() else 0
+      view.setPadding(bars.left, bars.top + actionBar, bars.right, bars.bottom)
+      insets
+    }
     renderConnection(false)
   }
 
@@ -451,6 +461,21 @@ class NvdaRemoteActivity : AppCompatActivity() {
   }
 
   private fun refreshScreenLock() = NvdaRemoteConnection.refreshScreenLock()
+
+  private fun actionBarHeight(): Int {
+    val value = TypedValue()
+    if (!theme.resolveAttribute(androidx.appcompat.R.attr.actionBarSize, value, true)) return 0
+    return TypedValue.complexToDimensionPixelSize(value.data, resources.displayMetrics)
+  }
+
+  /**
+   * Checks the lock now: once disconnected nothing listens for the unlock, so a lock remembered
+   * from then would silently keep the saved computers from opening.
+   */
+  private fun canShowDialogs(): Boolean {
+    refreshScreenLock()
+    return resumed && !screenLocked
+  }
 
   private fun toggleRemoteSpeech() {
     if (session?.ready != true) { announce(R.string.nvda_remote_not_ready); return }
