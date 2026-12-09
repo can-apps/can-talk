@@ -1,6 +1,4 @@
-CAN Talk 1.0.12
+CAN Talk 1.0.13
 
-- La búsqueda braille de aplicaciones se abre al instante: la lista de aplicaciones instaladas se carga en segundo plano y se conserva entre búsquedas, por lo que ya no hay que esperar unos segundos al anuncio ni las letras escritas llegan de golpe.
-- Con el teléfono en horizontal y el puerto de carga a la derecha, los deslizamientos de la búsqueda ya no se invierten: deslizar con dos dedos a la derecha abre la aplicación y a la izquierda cierra la búsqueda, también si usas otro teclado distinto del teclado braille de CAN Talk.
-- La búsqueda detecta cuándo giras el teléfono sobre la mesa, ya no se cierra en silencio al girar la pantalla y abre la aplicación elegida antes de ocultarse, para que no desaparezca sin abrir nada.
-- La pantalla del control remoto de NVDA es más sencilla: muestra solo lo necesario para conectar o, ya conectado, el teclado remoto, el texto para pegar y la última voz. El resto de opciones (menú de comandos, silenciar la voz remota, tecla NVDA, comportamiento al bloquear, reasignar gestos, tutorial y ayuda) está en «Más opciones».
+- En el control remoto de NVDA, el botón Equipos guardados vuelve a abrir la lista de equipos con el lector de pantalla. En las versiones recientes de Android la pantalla quedaba debajo de la barra de título y el doble toque no llegaba al botón.
+- Equipos guardados ya no deja de abrirse en silencio después de que la sesión se desconecta al bloquear el teléfono.
