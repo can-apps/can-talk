@@ -326,6 +326,7 @@ class BrailleAppSearchController @JvmOverloads constructor(
   fun onConfigurationChanged(config: Configuration) {
     val input = view ?: return
     val layout = params ?: return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
     try {
       val bounds = windows.currentWindowMetrics.bounds
       layout.width = bounds.width()
