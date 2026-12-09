@@ -70,7 +70,7 @@ class BrailleAppSearchControllerTest {
     controller = BrailleAppSearchController(service, Pipeline.FeedbackReturner { feedback ->
       feedback.failovers().forEach { part -> part.speech()?.text()?.let { spoken.add(it.toString()) } }
       true
-    }) { size, listener ->
+    }, appLoader = { it.run() }) { size, listener ->
       BrailleAppSearchInput(service, size, listener, BrailleSearchQuery { "youtube" })
     }
   }
@@ -112,6 +112,42 @@ class BrailleAppSearchControllerTest {
     assertEquals("music", service.launched!!.component!!.packageName)
     assertEquals("music.Main", service.launched!!.component!!.className)
     assertTrue(service.launched!!.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+  }
+
+  @Test fun slowAppLoadingNeverBlocksTypingAndAnnouncesTheResultWhenReady() {
+    controller.shutdown()
+    val pending = mutableListOf<Runnable>()
+    controller = BrailleAppSearchController(service, Pipeline.FeedbackReturner { feedback ->
+      feedback.failovers().forEach { part -> part.speech()?.text()?.let { spoken.add(it.toString()) } }
+      true
+    }, appLoader = { pending.add(it) }) { size, listener ->
+      BrailleAppSearchInput(service, size, listener, BrailleSearchQuery { "youtube" })
+    }
+    assertTrue(controller.show())
+    assertEquals("Búsqueda abierta. Aplicaciones", spoken.last())
+    controller.onQueryChanged("you")
+    assertTrue(spoken.last().contains("Sin aplicaciones coincidentes"))
+    pending.removeAt(0).run()
+    assertEquals("YouTube. 1 de 2", spoken.last())
+    // The refresh requested on opening finds the same apps and stays silent.
+    val before = spoken.size
+    pending.removeAt(0).run()
+    assertEquals(before, spoken.size)
+    controller.onAction(Action.NEXT)
+    assertEquals("YouTube Music. 2 de 2", spoken.last())
+  }
+
+  @Test fun turningThePhoneKeepsTheSearchOpenWithItsQuery() {
+    assertTrue(controller.show())
+    controller.onQueryChanged("you")
+    val config = android.content.res.Configuration(service.resources.configuration).apply {
+      orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    }
+    controller.onConfigurationChanged(config)
+    assertTrue(controller.isShowing)
+    assertNotNull(service.region)
+    controller.onAction(Action.NEXT)
+    assertEquals("YouTube Music. 2 de 2", spoken.last())
   }
 
   @Test fun emptyOrMissingResultsCannotLaunchAndSearchRemainsOpen() {
@@ -181,7 +217,7 @@ class BrailleAppSearchControllerTest {
     controller = BrailleAppSearchController(service, Pipeline.FeedbackReturner { feedback ->
       feedback.failovers().forEach { it.speech()?.text()?.let { text -> spoken.add(text.toString()) } }
       true
-    }, screenSearch = elements) { size, listener ->
+    }, screenSearch = elements, appLoader = { it.run() }) { size, listener ->
       BrailleAppSearchInput(service, size, listener, BrailleSearchQuery { "youtube" })
     }
     return node to actions

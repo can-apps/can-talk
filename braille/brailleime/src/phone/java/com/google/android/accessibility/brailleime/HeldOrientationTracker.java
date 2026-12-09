@@ -28,7 +28,6 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.OrientationEventListener;
 import androidx.annotation.Nullable;
-import com.google.android.accessibility.braille.common.BrailleCommonUtils;
 import com.google.android.accessibility.brailleime.OrientationMonitor.Orientation;
 import com.google.android.accessibility.brailleime.input.DotsOrientation;
 
@@ -36,8 +35,9 @@ import com.google.android.accessibility.brailleime.input.DotsOrientation;
  * Remembers how the phone was last held up, the whole time the screen is on, like auto-rotate
  * does. With auto-rotate on, a phone laid flat keeps the screen rotation it was last held in, and
  * the braille keyboard follows it. With auto-rotate off, this gives the keyboard the same memory,
- * even of how the phone was held before the keyboard opened. It only listens while the braille
- * keyboard is an enabled input method, so nobody who does not use it pays for the sensor.
+ * even of how the phone was held before the keyboard opened. It listens while the screen is on,
+ * also when the braille keyboard is not an enabled input method: the braille app search uses the
+ * same dots, and without this memory it always expected the charging port on the left.
  */
 public final class HeldOrientationTracker {
   private static HeldOrientationTracker instance;
@@ -100,11 +100,9 @@ public final class HeldOrientationTracker {
     instance = null;
   }
 
-  /** Listens to the sensor only while the screen is on and the braille keyboard is enabled. */
+  /** Listens to the sensor only while the screen is on. */
   private void updateListening() {
-    boolean shouldListen =
-        context.getSystemService(PowerManager.class).isInteractive()
-            && BrailleCommonUtils.isBrailleKeyboardEnabled(context);
+    boolean shouldListen = context.getSystemService(PowerManager.class).isInteractive();
     if (shouldListen == listening) {
       return;
     }

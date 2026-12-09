@@ -16,6 +16,7 @@ import com.google.android.accessibility.braille.interfaces.BrailleCharacter;
 import com.google.android.accessibility.braille.translate.BrailleTranslator;
 import com.google.android.accessibility.brailleime.BrailleImeTypingSounds;
 import com.google.android.accessibility.brailleime.BrailleInputOptions;
+import com.google.android.accessibility.brailleime.FlatTurnDetector;
 import com.google.android.accessibility.brailleime.HeldOrientationTracker;
 import com.google.android.accessibility.brailleime.LayoutOrientator;
 import com.google.android.accessibility.brailleime.OrientationMonitor;
@@ -43,6 +44,8 @@ public final class BrailleAppSearchInput extends FrameLayout implements BrailleI
   private final TextView description;
   private final LayoutOrientator layout;
   private final OrientationEventListener orientationListener;
+  /** Turns the tabletop dots when the phone is turned on the table, as the braille keyboard does. */
+  private final FlatTurnDetector flatTurnDetector;
   private OrientationMonitor.Orientation heldOrientation = HeldOrientationTracker.getLastHeld();
   private boolean closed;
 
@@ -66,6 +69,8 @@ public final class BrailleAppSearchInput extends FrameLayout implements BrailleI
     OrientationMonitor.init(context);
     orientationListener = new OrientationEventListener(context) {
       @Override public void onOrientationChanged(int degree) {
+        // Lying flat keeps how it was last held: UNKNOWN degrees would otherwise read as portrait.
+        if (degree == ORIENTATION_UNKNOWN) return;
         heldOrientation = OrientationMonitor.toOrientation(context, degree);
       }
     };
@@ -98,13 +103,22 @@ public final class BrailleAppSearchInput extends FrameLayout implements BrailleI
         if (!closed) input.setTabletopMode(tabletop);
       }
     });
+    flatTurnDetector = new FlatTurnDetector(context, quarters -> {
+      if (!closed && !layout.isUprightFacingUser()) input.turnTabletop(quarters);
+    });
   }
 
   public void setDescription(String text) { description.setText(text); }
 
+  /** Lays the dots out again when the screen turns, instead of closing the search. */
+  public void onScreenChanged(int orientation, Size size) {
+    if (!closed) input.onOrientationChanged(orientation, size);
+  }
+
   @Override protected void onAttachedToWindow() {
     super.onAttachedToWindow();
     orientationListener.enable();
+    flatTurnDetector.start();
     layout.startIfNeeded();
   }
 
@@ -117,6 +131,7 @@ public final class BrailleAppSearchInput extends FrameLayout implements BrailleI
     if (closed) return;
     closed = true;
     orientationListener.disable();
+    flatTurnDetector.stop();
     layout.stop();
     MotionEvent cancel = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 0, 0, 0);
     input.onTouchEvent(cancel);
@@ -163,8 +178,15 @@ public final class BrailleAppSearchInput extends FrameLayout implements BrailleI
 
   @Override public boolean onDotHoldAndDotSwipe(DotHoldSwipe swipe) { return true; }
   @Override public boolean onHoldProduced(int count) { return true; }
+  @Override public void onTabletopPortSideDecided() {
+    if (flatTurnDetector != null) flatTurnDetector.reset();
+  }
+
   @Override public boolean wasHeldUprightInScreenAway() {
-    return layout == null || layout.wasHeldUprightInScreenAway();
+    // With the layout chosen by hand, screen-away mode is always screen-away typing.
+    return layout == null
+        || BrailleUserPreferences.readLayoutMode(getContext()) != TouchDots.AUTO_DETECT
+        || layout.wasHeldUprightInScreenAway();
   }
 
   @Override public OrientationMonitor.Orientation getScreenAwayOrientation() { return heldOrientation; }

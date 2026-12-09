@@ -4,6 +4,7 @@ package com.google.android.accessibility.talkback.appsearch
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Region
 import android.os.Build
@@ -28,30 +29,45 @@ import com.google.android.accessibility.utils.output.FeedbackItem
 import com.google.android.accessibility.utils.output.SpeechController
 import com.google.android.accessibility.utils.output.SpeechController.SpeakOptions
 import com.google.android.libraries.accessibility.utils.log.LogUtils
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /** Unified braille search independent of the active keyboard and current text editor. */
 class BrailleAppSearchController @JvmOverloads constructor(
   private val service: TalkBackService,
   private val pipeline: Pipeline.FeedbackReturner,
   private val screenSearch: ScreenElementSearch = ScreenElementSearch.forService(service, pipeline),
+  /** Loads launcher labels off the main thread: with many apps it blocked touches for seconds. */
+  private val appLoader: Executor = Executors.newSingleThreadExecutor { r ->
+    Thread(r, "CanTalkAppSearch").apply { isDaemon = true }
+  },
   private val createInput: (Size, BrailleAppSearchInput.Listener) -> BrailleAppSearchInput =
     { size, listener -> BrailleAppSearchInput(service, size, listener) },
 ) : BrailleAppSearchInput.Listener {
   private val windows = service.getSystemService(WindowManager::class.java)
   private val prefs = SharedPreferencesUtils.getSharedPreferences(service)
   private val handler = Handler(Looper.getMainLooper())
+  /** Separate from [handler], whose callbacks are cleared when the search closes or reopens. */
+  private val appsHandler = Handler(Looper.getMainLooper())
   private enum class Mode { APPS, ELEMENTS }
   private var mode = Mode.APPS
   private var generation = 0
   private var elementsDirty = true
   private var hasAnnouncedResult = false
   private var view: BrailleAppSearchInput? = null
+  private var params: WindowManager.LayoutParams? = null
   private var cachedApps: List<AppSearchResults.App> = emptyList()
-  private var appsLoaded = false
+  private var appsLoading = false
+  private var reloadApps = false
   private var results = AppSearchResults(emptyList())
   private var originWindowId: Int? = null
   private var backCaptured = false
   val isShowing: Boolean get() = view != null
+
+  init {
+    // Warm the cache so the first search already knows the installed apps.
+    requestApps()
+  }
 
   fun show(): Boolean {
     cancelPendingActivation()
@@ -62,7 +78,6 @@ class BrailleAppSearchController @JvmOverloads constructor(
     hide(false)
     try {
       results = AppSearchResults(cachedApps)
-      appsLoaded = false
       mode = if (prefs.getBoolean("pref_braille_search_elements_mode", false)) Mode.ELEMENTS else Mode.APPS
       hasAnnouncedResult = false
       originWindowId = activeAppWindowId()
@@ -82,13 +97,13 @@ class BrailleAppSearchController @JvmOverloads constructor(
       }
       // Record before attaching, so every failure can release the view and its sensor listeners.
       view = input
+      this.params = params
       windows.addView(input, params)
       service.setModalTouchRegion(Region(bounds))
       updateView()
       speak(service.getString(R.string.braille_app_search_opened, modeName()))
-      if (mode == Mode.APPS) {
-        handler.post { if (isShowing) ensureAppsLoaded() }
-      }
+      // Refresh installed apps in the background; typing uses the cached list meanwhile.
+      requestApps()
       return true
     } catch (e: RuntimeException) {
       LogUtils.w("BrailleAppSearch", "Cannot open search: %s", e.javaClass.simpleName)
@@ -98,15 +113,52 @@ class BrailleAppSearchController @JvmOverloads constructor(
     }
   }
 
-  private fun ensureAppsLoaded() {
-    if (appsLoaded) return
-    cachedApps = loadApps()
-    appsLoaded = true
-    val currentQuery = results.query
-    results = AppSearchResults(cachedApps)
-    if (currentQuery.isNotEmpty()) {
-      results.search(currentQuery)
+  /** Loads the launcher apps on [appLoader] and applies them on the main thread. */
+  private fun requestApps() {
+    if (appsLoading) { reloadApps = true; return }
+    appsLoading = true
+    reloadApps = false
+    try {
+      appLoader.execute {
+        val apps = try { loadApps() } catch (e: RuntimeException) {
+          LogUtils.w("BrailleAppSearch", "Cannot load apps: %s", e.javaClass.simpleName)
+          null
+        }
+        onMainThread { onAppsLoaded(apps) }
+      }
+    } catch (e: RuntimeException) {
+      appsLoading = false
+      LogUtils.w("BrailleAppSearch", "Cannot schedule app loading: %s", e.javaClass.simpleName)
     }
+  }
+
+  private fun onMainThread(action: () -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) action() else appsHandler.post(action)
+  }
+
+  private fun onAppsLoaded(apps: List<AppSearchResults.App>?) {
+    appsLoading = false
+    if (apps != null) {
+      cachedApps = apps
+      if (isShowing) applyApps()
+    }
+    if (reloadApps) requestApps()
+  }
+
+  /** Keeps the query and, when it still matches, the selected app; announces only real changes. */
+  private fun applyApps() {
+    val query = results.query
+    val previous = results.selected
+    val previousCount = results.matches.size
+    val previousIndex = results.index
+    results = AppSearchResults(cachedApps)
+    if (query.isEmpty()) return
+    results.search(query)
+    val keep = previous?.let { app -> results.matches.indexOf(app) } ?: -1
+    if (keep > 0) results.move(keep)
+    if (mode != Mode.APPS || !hasAnnouncedResult) return
+    if (results.selected != previous || results.matches.size != previousCount ||
+        results.index != previousIndex) announceResult() else updateView()
   }
 
   @Suppress("DEPRECATION")
@@ -124,7 +176,6 @@ class BrailleAppSearchController @JvmOverloads constructor(
 
   override fun onQueryChanged(query: String) {
     if (!isShowing) return
-    if (mode == Mode.APPS) ensureAppsLoaded()
     results.search(query)
     if (mode == Mode.ELEMENTS) {
       if (elementsDirty) refreshElements() else screenSearch.search(query)
@@ -146,7 +197,6 @@ class BrailleAppSearchController @JvmOverloads constructor(
         if (mode == Mode.ELEMENTS) {
           if (results.query.isNotBlank()) refreshElements() else elementsDirty = true
         } else {
-          ensureAppsLoaded()
           results.search(results.query)
         }
         hasAnnouncedResult = false
@@ -230,11 +280,14 @@ class BrailleAppSearchController @JvmOverloads constructor(
       .setComponent(ComponentName(app.packageName, app.className))
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
     // The selected component is explicit: never open a different app when a result disappears.
-    hide(false)
+    // Launch while the overlay is still shown: some systems silently refuse a launch from the
+    // background, which closed the search without opening the app or saying anything.
     try {
       service.startActivity(intent)
+      hide(false)
     } catch (e: RuntimeException) {
       LogUtils.w("BrailleAppSearch", "Cannot launch result: %s", e.javaClass.simpleName)
+      hide(false)
       speak(service.getString(R.string.braille_app_search_launch_failed, app.label))
     }
   }
@@ -265,6 +318,27 @@ class BrailleAppSearchController @JvmOverloads constructor(
     return true
   }
 
+  /**
+   * Turning the phone, for example to hold it in landscape, keeps the search open and fills the
+   * new screen. Closing here dropped the search silently, since the rotation's own speech
+   * interrupted "search closed".
+   */
+  fun onConfigurationChanged(config: Configuration) {
+    val input = view ?: return
+    val layout = params ?: return
+    try {
+      val bounds = windows.currentWindowMetrics.bounds
+      layout.width = bounds.width()
+      layout.height = bounds.height()
+      windows.updateViewLayout(input, layout)
+      service.setModalTouchRegion(Region(bounds))
+      input.onScreenChanged(config.orientation, Size(bounds.width(), bounds.height()))
+    } catch (e: RuntimeException) {
+      LogUtils.w("BrailleAppSearch", "Cannot resize search: %s", e.javaClass.simpleName)
+      dismiss()
+    }
+  }
+
   private fun cancelPendingActivation() { generation++; handler.removeCallbacksAndMessages(null) }
   fun dismiss() { cancelPendingActivation(); hide(true) }
   fun shutdown() { cancelPendingActivation(); hide(false) }
@@ -272,11 +346,11 @@ class BrailleAppSearchController @JvmOverloads constructor(
   private fun hide(announce: Boolean) {
     val input = view ?: return
     view = null
+    params = null
     originWindowId = null
     input.close()
     service.setModalTouchRegion(null)
     try { windows.removeViewImmediate(input) } catch (_: IllegalArgumentException) { }
-    appsLoaded = false
     results = AppSearchResults(emptyList())
     screenSearch.clear()
     if (announce) speak(service.getString(R.string.braille_app_search_closed))

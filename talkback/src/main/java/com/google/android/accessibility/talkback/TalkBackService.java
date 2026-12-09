@@ -1073,7 +1073,9 @@ public class TalkBackService extends AccessibilityServiceCompat
   public void onConfigurationChanged(Configuration newConfig) {
     if (brailleWebNavigationController != null) brailleWebNavigationController.dismiss(false);
     if (clipboardHistoryController != null) clipboardHistoryController.dismiss();
-    if (brailleAppSearchController != null) brailleAppSearchController.dismiss();
+    if (brailleAppSearchController != null) {
+      brailleAppSearchController.onConfigurationChanged(newConfig);
+    }
     this.getTheme().applyStyle(R.style.TalkbackBaseTheme, /* force= */ true);
 
     // onConfigurationChanged may be called before TalkBack initialization. To avoid crash, each
