@@ -48,10 +48,9 @@ class NvdaRemoteActivity : AppCompatActivity() {
   private lateinit var key: EditText
   private lateinit var text: EditText
   private lateinit var connectButton: Button
-  private lateinit var remoteSpeechButton: Button
-  private lateinit var lockBehaviorButton: Button
-  private lateinit var tutorialButton: Button
-  private lateinit var nvdaModifier: Button
+  private lateinit var computersButton: Button
+  /** Server, port and key, with their labels: only while disconnected. */
+  private val connectionViews = mutableListOf<View>()
   private lateinit var showKey: CheckBox
   private lateinit var saveComputer: CheckBox
   private lateinit var computers: NvdaRemoteComputersDialog
@@ -60,6 +59,8 @@ class NvdaRemoteActivity : AppCompatActivity() {
     get() = NvdaRemoteConnection.pendingComputer
     set(value) { NvdaRemoteConnection.pendingComputer = value }
   private val remoteButtons = mutableListOf<Button>()
+  /** Shown only while connected and ready, besides [remoteButtons]. */
+  private val remoteViews = mutableListOf<View>()
   private val session get() = NvdaRemoteConnection.session
   private var resumed = false
   private var controlling = false
@@ -150,6 +151,8 @@ class NvdaRemoteActivity : AppCompatActivity() {
         inputType = type
         isSaveEnabled = false
         form.addView(this)
+        connectionViews += label
+        connectionViews += this
       }
     }
     fun button(resource: Int, remote: Boolean = false, action: () -> Unit) = Button(this).apply {
@@ -158,7 +161,11 @@ class NvdaRemoteActivity : AppCompatActivity() {
       setOnClickListener { action() }
       if (remote) remoteButtons.add(this)
     }
-    label(R.string.nvda_remote_description)
+    // Only what is useful now is shown: how to connect, or how to use the connection.
+    // Everything else lives in "More options", so the screen is short to explore.
+    status = label(R.string.nvda_remote_disconnected)
+    button(R.string.nvda_remote_gestures, true) { finishInput { setControl(true) } }
+    computersButton = button(R.string.nvda_computers_title) { finishInput { setControl(false, false); computers.show() } }
     host = input(R.string.nvda_remote_host, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
     host.setText(preferences(this).getString("host", "nvdaremote.com"))
     port = input(R.string.nvda_remote_port, InputType.TYPE_CLASS_NUMBER)
@@ -174,6 +181,7 @@ class NvdaRemoteActivity : AppCompatActivity() {
       }
     }
     form.addView(showKey)
+    connectionViews += showKey
     saveComputer = CheckBox(this).apply {
       isSaveEnabled = false
       setText(R.string.nvda_computer_save_checkbox)
@@ -182,34 +190,12 @@ class NvdaRemoteActivity : AppCompatActivity() {
       }
     }
     form.addView(saveComputer)
-    status = label(R.string.nvda_remote_disconnected)
-    button(R.string.nvda_computers_title) { finishInput { setControl(false, false); computers.show() } }
-    connectButton = button(R.string.nvda_remote_connect) {
-      if (session == null) finishInput { if (session == null) requestConnection() } else disconnect()
-    }
-    tutorialButton = button(R.string.nvda_tutorial_title) {
-      finishInput { startActivity(Intent(this, NvdaRemoteTutorialActivity::class.java)) }
-    }
-    remoteSpeechButton = button(R.string.nvda_remote_mute_speech, true) { toggleRemoteSpeech() }
-    lockBehaviorButton = button(R.string.nvda_remote_lock_disconnect) {
-      val choices = LockBehavior.values()
-      lockBehavior = choices[(lockBehavior.ordinal + 1) % choices.size]
-      preferences(this).edit().putString("lock_behavior", lockBehavior.name).apply()
-      updateLockBehaviorButton()
-      announce(lockBehaviorButton.text.toString())
-    }
-    updateLockBehaviorButton()
-    button(R.string.nvda_remote_gestures, true) { finishInput { setControl(true) } }
-    button(R.string.nvda_remote_assign_gestures) { chooseBindingsMode() }
-    button(R.string.nvda_remote_commands, true) {
-      finishInput { setControl(true, false); if (controlling) showCommands() }
-    }
-    nvdaModifier = button(R.string.nvda_remote_modifier_insert) {
-      modifier = if (modifier == 0x2D) 0x14 else 0x2D
-      nvdaModifier.setText(if (modifier == 0x2D) R.string.nvda_remote_modifier_insert else R.string.nvda_remote_modifier_caps)
-    }
     text = input(R.string.nvda_remote_text, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
     text.maxLines = 6
+    // The text box belongs to the connection in use, not to the connection form.
+    connectionViews.removeAll(listOf(text, form.getChildAt(form.indexOfChild(text) - 1)))
+    remoteViews += form.getChildAt(form.indexOfChild(text) - 1)
+    remoteViews += text
     button(R.string.nvda_remote_paste, true) {
       finishInput {
         val value = text.text.toString()
@@ -219,12 +205,11 @@ class NvdaRemoteActivity : AppCompatActivity() {
       }
     }
     lastSpeech = label(R.string.nvda_remote_last_speech)
-    button(R.string.nvda_remote_help) {
-      AlertDialog.Builder(this).setTitle(R.string.nvda_remote_title)
-        .setMessage(getString(R.string.nvda_remote_help_text) + "\n\n" + getString(R.string.nvda_remote_hold_help) +
-          "\n\n" + getString(R.string.nvda_remote_lock_help) + "\n\n" + getString(R.string.nvda_computers_help))
-        .setPositiveButton(android.R.string.ok, null).show()
+    remoteViews += lastSpeech
+    connectButton = button(R.string.nvda_remote_connect) {
+      if (session == null) finishInput { if (session == null) requestConnection() } else disconnect()
     }
+    button(R.string.nvda_remote_more_options) { finishInput { showMoreOptions() } }
     formScroll = ScrollView(this).apply { addView(root) }
     content = FrameLayout(this).apply { addView(formScroll, FrameLayout.LayoutParams(-1, -1)) }
     setContentView(content)
@@ -303,7 +288,6 @@ class NvdaRemoteActivity : AppCompatActivity() {
       captureMode = null
       removeSurface()
     }
-    nvdaModifier.setText(if (modifier == 0x2D) R.string.nvda_remote_modifier_insert else R.string.nvda_remote_modifier_caps)
     status.setText(connection.status)
     lastSpeech.text = connection.lastSpeech?.let { getString(R.string.nvda_remote_output, it.toString()) }
       ?: getString(R.string.nvda_remote_last_speech)
@@ -403,7 +387,6 @@ class NvdaRemoteActivity : AppCompatActivity() {
       host.setText(computer.host); port.setText(computer.port.toString()); key.setText(password)
       showKey.isChecked = false
       modifier = computer.nvdaModifier
-      nvdaModifier.setText(if (modifier == 0x2D) R.string.nvda_remote_modifier_insert else R.string.nvda_remote_modifier_caps)
       requestConnection()
     }
     if (session == null) applyComputer()
@@ -427,8 +410,44 @@ class NvdaRemoteActivity : AppCompatActivity() {
   private fun remoteSpeechActionLabel(): Int = if (remoteSpeechMuted)
     R.string.nvda_remote_unmute_speech else R.string.nvda_remote_mute_speech
 
-  private fun updateLockBehaviorButton() {
-    lockBehaviorButton.text = getString(R.string.nvda_remote_lock_button, getString(lockBehavior.label))
+  private fun lockBehaviorLabel() = getString(R.string.nvda_remote_lock_button, getString(lockBehavior.label))
+
+  private fun modifierLabel() = getString(
+    if (modifier == 0x2D) R.string.nvda_remote_modifier_insert else R.string.nvda_remote_modifier_caps)
+
+  /** Settings and occasional tools, kept off the main screen so it only shows what is useful now. */
+  private fun showMoreOptions() {
+    val ready = session?.ready == true
+    val options = mutableListOf<Pair<String, () -> Unit>>()
+    if (ready) {
+      options += getString(R.string.nvda_remote_commands) to { setControl(true, false); if (controlling) showCommands() }
+      options += getString(remoteSpeechActionLabel()) to { toggleRemoteSpeech() }
+    }
+    if (session != null) options += getString(R.string.nvda_computers_title) to { setControl(false, false); computers.show() }
+    options += getString(R.string.nvda_remote_assign_gestures) to { chooseBindingsMode() }
+    options += modifierLabel() to {
+      modifier = if (modifier == 0x2D) 0x14 else 0x2D
+      announce(modifierLabel())
+    }
+    options += lockBehaviorLabel() to {
+      val choices = LockBehavior.values()
+      lockBehavior = choices[(lockBehavior.ordinal + 1) % choices.size]
+      preferences(this).edit().putString("lock_behavior", lockBehavior.name).apply()
+      announce(lockBehaviorLabel())
+    }
+    if (session == null) options += getString(R.string.nvda_tutorial_title) to {
+      startActivity(Intent(this, NvdaRemoteTutorialActivity::class.java))
+    }
+    options += getString(R.string.nvda_remote_help) to {
+      AlertDialog.Builder(this).setTitle(R.string.nvda_remote_title)
+        .setMessage(getString(R.string.nvda_remote_description) + "\n\n" + getString(R.string.nvda_remote_help_text) +
+          "\n\n" + getString(R.string.nvda_remote_hold_help) + "\n\n" + getString(R.string.nvda_remote_lock_help) +
+          "\n\n" + getString(R.string.nvda_computers_help))
+        .setPositiveButton(android.R.string.ok, null).show()
+    }
+    dialog(AlertDialog.Builder(this).setTitle(R.string.nvda_remote_more_options)
+      .setItems(options.map { it.first }.toTypedArray()) { _, index -> options[index].second() }
+      .setNegativeButton(android.R.string.cancel, null))
   }
 
   private fun refreshScreenLock() = NvdaRemoteConnection.refreshScreenLock()
@@ -882,13 +901,19 @@ class NvdaRemoteActivity : AppCompatActivity() {
 
   private fun updateButtons() {
     val connecting = session != null
+    val ready = session?.ready == true
     connectButton.setText(if (connecting) R.string.nvda_remote_disconnect else R.string.nvda_remote_connect)
-    remoteSpeechButton.setText(remoteSpeechActionLabel())
     host.isEnabled = !connecting; port.isEnabled = !connecting; key.isEnabled = !connecting
     showKey.isEnabled = !connecting
-    saveComputer.isEnabled = !connecting || session?.ready == true
-    tutorialButton.isEnabled = !connecting
-    remoteButtons.forEach { it.isEnabled = session?.ready == true }
+    saveComputer.isEnabled = !connecting || ready
+    // Hide what cannot be used now instead of leaving it disabled in the way.
+    fun View.shown(visible: Boolean) { visibility = if (visible) View.VISIBLE else View.GONE }
+    connectionViews.forEach { it.shown(!connecting) }
+    computersButton.shown(!connecting)
+    // Offer saving only before connecting, or once connected to a computer not saved yet.
+    saveComputer.shown(!connecting || (ready && (selectedComputer == null || saveComputer.isChecked)))
+    remoteButtons.forEach { it.isEnabled = ready; it.shown(ready) }
+    remoteViews.forEach { it.shown(ready) }
   }
 
   private fun disconnect(speak: Boolean = true) {
