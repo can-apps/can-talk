@@ -1,5 +1,6 @@
-CAN Talk 1.0.11
+CAN Talk 1.0.12
 
-- El actualizador de CAN Talk ahora consulta las versiones oficiales desde la organización can-apps en GitHub (can-apps/can-talk) para que recibas las próximas actualizaciones directamente desde ese repositorio.
-- Se corrige Toque directo para respetar la región táctil de los teclados que cuentan con su propio servicio de accesibilidad, evitando que la barra de navegación o las aplicaciones con toque directo la sobrescriban mientras el teclado está visible.
-- Se declara el metadato keeps_keyboard_region en DirectTouchService para indicar a las aplicaciones compatibles que CAN Talk conserva la región del teclado.
+- La búsqueda braille de aplicaciones se abre al instante: la lista de aplicaciones instaladas se carga en segundo plano y se conserva entre búsquedas, por lo que ya no hay que esperar unos segundos al anuncio ni las letras escritas llegan de golpe.
+- Con el teléfono en horizontal y el puerto de carga a la derecha, los deslizamientos de la búsqueda ya no se invierten: deslizar con dos dedos a la derecha abre la aplicación y a la izquierda cierra la búsqueda, también si usas otro teclado distinto del teclado braille de CAN Talk.
+- La búsqueda detecta cuándo giras el teléfono sobre la mesa, ya no se cierra en silencio al girar la pantalla y abre la aplicación elegida antes de ocultarse, para que no desaparezca sin abrir nada.
+- La pantalla del control remoto de NVDA es más sencilla: muestra solo lo necesario para conectar o, ya conectado, el teclado remoto, el texto para pegar y la última voz. El resto de opciones (menú de comandos, silenciar la voz remota, tecla NVDA, comportamiento al bloquear, reasignar gestos, tutorial y ayuda) está en «Más opciones».
