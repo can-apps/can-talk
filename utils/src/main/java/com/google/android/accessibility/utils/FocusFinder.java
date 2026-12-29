@@ -108,7 +108,8 @@ public class FocusFinder {
       // If the focused node is from WebView, we still need to return it even though it's not
       // visible to user. REFERTO for details.
       if (focused.isVisibleToUser()
-          || WebInterfaceUtils.isWebContainer(AccessibilityNodeInfoUtils.toCompat(focused))) {
+          || WebInterfaceUtils.isWebContainer(AccessibilityNodeInfoUtils.toCompat(focused))
+          || XAppProfile.isFocusOnScreen(AccessibilityNodeInfoUtils.toCompat(focused))) {
         ret = focused;
         focused = null;
       }

@@ -44,6 +44,7 @@ import com.google.android.accessibility.utils.AccessibilityNodeInfoUtils;
 import com.google.android.accessibility.utils.FeatureSupport;
 import com.google.android.accessibility.utils.Performance.EventId;
 import com.google.android.accessibility.utils.SharedPreferencesUtils;
+import com.google.android.accessibility.utils.XAppProfile;
 import com.google.android.libraries.accessibility.utils.log.LogUtils;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -57,6 +58,8 @@ public class CustomActionMenu implements NodeMenu {
   /** Macros with a Show in Actions only when condition, which select Actions automatically. */
   private static final int CONDITIONED_MACRO_ACTION_ID = 0x59000000;
   private static final int MAX_MACRO_ITEMS = 0x10000;
+  /** Buttons that are read as part of the focused item. */
+  private static final int FOLDED_ACTION_ID = 0x58000000;
   private static final String TAG = "CustomActionMenu";
   private final Pipeline.FeedbackReturner pipeline;
   TalkBackAnalytics analytics;
@@ -109,8 +112,50 @@ public class CustomActionMenu implements NodeMenu {
     if (acceptCustomActionMenu(node)) {
       populateCustomMenuItemsForNode(context, node, customItems, includeAncestors, visitedNodes);
     }
+    addFoldedActionItems(context, node, customItems);
     addMacroItems(context, node, customItems);
     return customItems;
+  }
+
+  /** Adds the buttons that {@link XAppProfile} makes part of {@code node}. */
+  private void addFoldedActionItems(
+      Context context, AccessibilityNodeInfoCompat node, List<ContextMenuItem> menu) {
+    if (!XAppProfile.isIn(node)) {
+      return;
+    }
+    XAppProfile.Node stop = XAppProfile.wrap(node);
+    List<XAppProfile.Action> actions;
+    if (XAppProfile.INSTANCE.isCard(stop)) {
+      List<String> existing = new ArrayList<>();
+      for (ContextMenuItem item : menu) {
+        existing.add(String.valueOf(item.getTitle()));
+      }
+      actions = XAppProfile.INSTANCE.actionsOfCard(
+              stop, existing, context.getString(R.string.x_open_quote));
+    } else {
+      XAppProfile.OpenedPost post = XAppProfile.INSTANCE.openedPostOf(stop);
+      if (post == null || !post.getAnchor().equals(stop)) {
+        return;
+      }
+      actions =
+          XAppProfile.INSTANCE.actionsOfOpenedPost(
+              post, context.getString(R.string.x_open_profile));
+    }
+    for (int i = 0; i < actions.size(); i++) {
+      AccessibilityNodeInfoCompat button = XAppProfile.unwrap(actions.get(i).getNode());
+      ContextMenuItem item =
+          ContextMenu.createMenuItem(
+              context,
+              CUSTOM_ACTION_GROUP_ID,
+              FOLDED_ACTION_ID + i,
+              Menu.NONE,
+              actions.get(i).getLabel());
+      item.setOnMenuItemClickListener(
+          new CustomMenuItemClickListener(
+              AccessibilityNodeInfoCompat.ACTION_CLICK, button, pipeline, analytics));
+      item.setCheckable(false);
+      menu.add(item);
+    }
   }
 
   /** Adds the user's macros for the node's app, and for all apps, that are shown in Actions. */

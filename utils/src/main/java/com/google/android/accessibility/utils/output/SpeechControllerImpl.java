@@ -885,6 +885,15 @@ public class SpeechControllerImpl implements SpeechController {
   }
 
   /** Returns the last spoken utterance. */
+  /** The latest speech, oldest first, for debugging. */
+  public List<CharSequence> getRecentUtterances() {
+    List<CharSequence> utterances = new ArrayList<>();
+    for (FeedbackItem item : mFeedbackHistory) {
+      utterances.add(item.getAggregateText());
+    }
+    return utterances;
+  }
+
   public @Nullable FeedbackItem getLastUtterance() {
     if (mFeedbackHistory.isEmpty()) {
       return null;

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Action that opens the profile of the author of a post in the X app. -->
+  <string name="x_open_profile">Ver perfil</string>
+  <!-- Action that opens the post that a post in the X app quotes. -->
+  <string name="x_open_quote">Abrir la cita</string>
+  <!-- Said before the post that a post in the X app quotes. -->
+  <string name="x_quote">Cita</string>
+  <!-- Said after the name of a verified account of the X app. -->
+  <string name="x_verified">Cuenta verificada</string>
+  <!-- Counts under a post in the X app. The count can be shortened, such as 1.4K. -->
+  <plurals name="x_replies">
+    <item quantity="one">%1$s respuesta</item>
+    <item quantity="many">%1$s respuestas</item>
+    <item quantity="other">%1$s respuestas</item>
+  </plurals>
+  <plurals name="x_reposts">
+    <item quantity="one">%1$s repost</item>
+    <item quantity="many">%1$s reposts</item>
+    <item quantity="other">%1$s reposts</item>
+  </plurals>
+  <plurals name="x_likes">
+    <item quantity="one">%1$s Me gusta</item>
+    <item quantity="many">%1$s Me gusta</item>
+    <item quantity="other">%1$s Me gusta</item>
+  </plurals>
+  <plurals name="x_bookmarks">
+    <item quantity="one">%1$s guardado</item>
+    <item quantity="many">%1$s guardados</item>
+    <item quantity="other">%1$s guardados</item>
+  </plurals>
+</resources>

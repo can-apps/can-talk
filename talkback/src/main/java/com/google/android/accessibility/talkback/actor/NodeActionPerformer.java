@@ -5,6 +5,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import com.google.android.accessibility.talkback.Feedback.NodeAction;
 import com.google.android.accessibility.talkback.compositor.PreparedFocusSpeech;
 import com.google.android.accessibility.talkback.focusmanagement.TraversalTreeCache;
+import com.google.android.accessibility.talkback.focusmanagement.XListFocus;
 import com.google.android.accessibility.utils.AccessibilityNode;
 import com.google.android.accessibility.utils.Performance;
 import com.google.android.accessibility.utils.Performance.EventId;
@@ -59,6 +60,7 @@ public class NodeActionPerformer {
     boolean success = true;
     if (nodeActionTarget != null) {
       TraversalTreeCache.onNodeAction(nodeAction.actionId());
+      XListFocus.onNodeAction(nodeAction.actionId());
       PreparedFocusSpeech.onNodeAction(nodeAction.actionId());
       long time = SystemClock.uptimeMillis();
       success = nodeActionTarget.performAction(nodeAction.actionId(), nodeAction.args(), eventId);

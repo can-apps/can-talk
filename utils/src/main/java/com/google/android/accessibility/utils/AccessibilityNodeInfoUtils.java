@@ -814,7 +814,9 @@ public class AccessibilityNodeInfoUtils {
    */
   public static boolean isAccessibilityFocusable(AccessibilityNodeInfoCompat node) {
     return isFocusableOrClickable(node)
-        || (isTopLevelScrollItem(node) && isSpeakingNode(node, null, new HashSet<>()));
+        || (isTopLevelScrollItem(node)
+            && isSpeakingNode(node, null, new HashSet<>())
+            && !XAppProfile.isFolded(node));
   }
 
   /**
@@ -852,7 +854,9 @@ public class AccessibilityNodeInfoUtils {
       // container is not visible, we should not focus on its descendants.
       AccessibilityNodeInfoCompat webViewContainer =
           WebInterfaceUtils.ascendToWebViewContainer(node);
-      return webViewContainer != null && webViewContainer.isVisibleToUser();
+      return webViewContainer != null
+          && webViewContainer.isVisibleToUser()
+          && !XAppProfile.isFolded(node);
     }
 
     if (!isVisible(node)) {
@@ -886,7 +890,9 @@ public class AccessibilityNodeInfoUtils {
     // spekaing child of a scrollable container.
     boolean accessibilityFocusable =
         isFocusableOrClickable(node)
-            || (isTopLevelScrollItem(node) && isSpeakingNode(node, null, visitedNodes));
+            || (isTopLevelScrollItem(node)
+                && isSpeakingNode(node, null, visitedNodes)
+                && !XAppProfile.isFolded(node));
 
     if (!checkChildren) {
       // End of the line. Don't check children and don't allow any recursion.
@@ -936,7 +942,9 @@ public class AccessibilityNodeInfoUtils {
           }
         };
 
-    if (!hasMatchingAncestor(node, filter) && (hasText(node) || hasStateDescription(node))) {
+    if (!hasMatchingAncestor(node, filter)
+        && (hasText(node) || hasStateDescription(node))
+        && !XAppProfile.isFolded(node)) {
       logShouldFocusNode(checkChildren, NONE, "Focus, has text and no focusable ancestors: ", node);
       return true;
     }
@@ -980,8 +988,10 @@ public class AccessibilityNodeInfoUtils {
    */
   public static AccessibilityNodeInfoCompat findFocusFromHover(
       @Nullable AccessibilityNodeInfoCompat touched) {
-    return AccessibilityNodeInfoUtils.getSelfOrMatchingAncestor(
-        touched, FILTER_SHOULD_FOCUS_EXCEPT_WEB_VIEW);
+    AccessibilityNodeInfoCompat focus =
+        AccessibilityNodeInfoUtils.getSelfOrMatchingAncestor(
+            touched, FILTER_SHOULD_FOCUS_EXCEPT_WEB_VIEW);
+    return focus == null ? XAppProfile.findAnchor(touched) : focus;
   }
 
   /**
@@ -1912,7 +1922,8 @@ public class AccessibilityNodeInfoUtils {
         && isVisible(node)
         && (node.isScreenReaderFocusable()
             || isActionableForAccessibility(node)
-            || isAdjustableSlider(node));
+            || isAdjustableSlider(node))
+        && !XAppProfile.isFolded(node);
   }
 
   /**
@@ -2385,7 +2396,8 @@ public class AccessibilityNodeInfoUtils {
     return node != null
         && (node.isVisibleToUser()
             || (WebInterfaceUtils.isWebContainer(node)
-                && Role.getRole(node) != Role.ROLE_WEB_VIEW));
+                && Role.getRole(node) != Role.ROLE_WEB_VIEW)
+            || XAppProfile.isCardOnScreen(node));
   }
 
   /**

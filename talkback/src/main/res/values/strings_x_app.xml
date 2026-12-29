@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Action that opens the profile of the author of a post in the X app. -->
+  <string name="x_open_profile">View profile</string>
+  <!-- Action that opens the post that a post in the X app quotes. -->
+  <string name="x_open_quote">Open quoted post</string>
+  <!-- Said before the post that a post in the X app quotes. -->
+  <string name="x_quote">Quote</string>
+  <!-- Said after the name of a verified account of the X app. -->
+  <string name="x_verified">Verified account</string>
+  <!-- Counts under a post in the X app. The count can be shortened, such as 1.4K. -->
+  <plurals name="x_replies">
+    <item quantity="one">%1$s reply</item>
+    <item quantity="other">%1$s replies</item>
+  </plurals>
+  <plurals name="x_reposts">
+    <item quantity="one">%1$s repost</item>
+    <item quantity="other">%1$s reposts</item>
+  </plurals>
+  <plurals name="x_likes">
+    <item quantity="one">%1$s like</item>
+    <item quantity="other">%1$s likes</item>
+  </plurals>
+  <plurals name="x_bookmarks">
+    <item quantity="one">%1$s bookmark</item>
+    <item quantity="other">%1$s bookmarks</item>
+  </plurals>
+</resources>

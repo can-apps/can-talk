@@ -28,6 +28,7 @@ import com.google.android.accessibility.talkback.menurules.NodeMenuRuleCreator;
 import com.google.android.accessibility.talkback.menurules.NodeMenuRuleCreator.MenuRules;
 import com.google.android.accessibility.utils.Role;
 import com.google.android.accessibility.utils.SharedPreferencesUtils;
+import com.google.android.accessibility.utils.XAppProfile;
 import java.util.List;
 
 /**
@@ -63,9 +64,10 @@ public class ActionsSetting implements SelectorController.ContextualSetting {
             context.getResources().getBoolean(ACTIONS.defaultValueResId));
 
     return settingEnabled
-        && !nodeMenuCreator
-            .getNodeMenuByRule(MenuRules.RULE_CUSTOM_ACTION, context, node, true)
-            .isEmpty();
+        && (XAppProfile.isPost(node)
+            || !nodeMenuCreator
+                .getNodeMenuByRule(MenuRules.RULE_CUSTOM_ACTION, context, node, true)
+                .isEmpty());
   }
 
   @Override
@@ -87,6 +89,9 @@ public class ActionsSetting implements SelectorController.ContextualSetting {
             context.getResources().getBoolean(ACTIONS.defaultValueResId));
     if (!settingEnabled) {
       return false;
+    }
+    if (XAppProfile.isPost(node)) {
+      return true;
     }
 
     List<ContextMenuItem> actions =

@@ -32,6 +32,7 @@ import com.google.android.accessibility.utils.Filter;
 import com.google.android.accessibility.utils.FocusFinder;
 import com.google.android.accessibility.utils.FormFactorUtils;
 import com.google.android.accessibility.utils.Role;
+import com.google.android.accessibility.utils.XAppProfile;
 import com.google.android.libraries.accessibility.utils.log.LogUtils;
 import org.checkerframework.checker.nullness.qual.Nullable;
 
@@ -117,7 +118,9 @@ public class AccessibilityFocusMonitor {
             ? focusFinder.findFocusCompat(FOCUS_ACCESSIBILITY)
             : focusFinder.findAccessibilityFocus(isCurrent);
 
-    if ((a11yFocusedNode != null) && AccessibilityNodeInfoUtils.isVisible(a11yFocusedNode)) {
+    if ((a11yFocusedNode != null)
+        && (AccessibilityNodeInfoUtils.isVisible(a11yFocusedNode)
+            || XAppProfile.isFocusOnScreen(a11yFocusedNode))) {
       return a11yFocusedNode;
     }
 

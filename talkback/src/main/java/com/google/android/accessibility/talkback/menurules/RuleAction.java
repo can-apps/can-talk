@@ -24,6 +24,7 @@ import com.google.android.accessibility.talkback.R;
 import com.google.android.accessibility.talkback.analytics.TalkBackAnalytics;
 import com.google.android.accessibility.talkback.contextmenu.ContextMenuItem;
 import com.google.android.accessibility.talkback.focusmanagement.AccessibilityFocusMonitor;
+import com.google.android.accessibility.utils.XAppProfile;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -81,7 +82,18 @@ public class RuleAction extends NodeMenuRule {
     }
 
     if (linkMenu.accept(context, node)) {
-      actionItems.addAll(linkMenu.getMenuItemsForNode(context, node, includeAncestors));
+      List<ContextMenuItem> links = linkMenu.getMenuItemsForNode(context, node, includeAncestors);
+      if (XAppProfile.isPost(node)) {
+        // The whole text of a quoted post is a link too, and there is an action to open that post.
+        XAppProfile.Node post = XAppProfile.wrap(node);
+        for (ContextMenuItem link : links) {
+          if (!XAppProfile.INSTANCE.isTextOfQuote(post, String.valueOf(link.getTitle()))) {
+            actionItems.add(link);
+          }
+        }
+      } else {
+        actionItems.addAll(links);
+      }
     }
 
     return actionItems;

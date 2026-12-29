@@ -177,6 +177,20 @@ public class NodeMenuRuleProcessor implements NodeMenuProvider {
     return menuTypes;
   }
 
+  /** The titles in the Actions menu of {@code node}, for debugging. */
+  public List<String> getActionTitles(AccessibilityNodeInfoCompat node) {
+    List<String> titles = new ArrayList<>();
+    for (ContextMenuItem item :
+        menuItemCreator.getNodeMenuByRule(
+            NodeMenuRuleCreator.MenuRules.RULE_CUSTOM_ACTION,
+            service,
+            node,
+            /* includeAncestors= */ false)) {
+      titles.add(String.valueOf(item.getTitle()));
+    }
+    return titles;
+  }
+
   @Override
   public String getActionMenuName() {
     NodeMenuRule actionMenuRule = menuItemCreator.getMenuRule(MenuRules.RULE_CUSTOM_ACTION);

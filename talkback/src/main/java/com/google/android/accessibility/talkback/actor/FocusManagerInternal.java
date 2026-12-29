@@ -20,8 +20,11 @@ import static android.view.accessibility.AccessibilityNodeInfo.FOCUS_ACCESSIBILI
 import static com.google.android.accessibility.talkback.Feedback.Focus.Action.INITIAL_FOCUS_FIRST_CONTENT;
 import static com.google.android.accessibility.talkback.Feedback.Focus.Action.INITIAL_FOCUS_FOLLOW_INPUT;
 import static com.google.android.accessibility.talkback.Feedback.Focus.Action.INITIAL_FOCUS_RESTORE;
+import static com.google.android.accessibility.utils.Performance.EVENT_ID_UNTRACKED;
 
 import android.accessibilityservice.AccessibilityService;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.annotation.VisibleForTesting;
@@ -35,6 +38,7 @@ import com.google.android.accessibility.talkback.actor.helper.FocusActorHelper;
 import com.google.android.accessibility.talkback.focusmanagement.AccessibilityFocusMonitor;
 import com.google.android.accessibility.talkback.focusmanagement.interpreter.ScreenState;
 import com.google.android.accessibility.talkback.focusmanagement.interpreter.ScreenStateMonitor;
+import com.google.android.accessibility.talkback.focusmanagement.XListFocus;
 import com.google.android.accessibility.talkback.focusmanagement.record.AccessibilityFocusActionHistory;
 import com.google.android.accessibility.talkback.focusmanagement.record.AccessibilityFocusActionHistory.WindowIdentifier;
 import com.google.android.accessibility.talkback.focusmanagement.record.FocusActionInfo;
@@ -87,6 +91,13 @@ public class FocusManagerInternal {
   // the new flag to determine the validity of source action; suppose when user touch the screen,
   // the ensure focus would need perform again.
   private boolean skipRefocus = false;
+
+  /** Looks again for the post of the X app that had the focus, while its list settles. */
+  private static final int MAX_POST_CHECKS = 5;
+
+  private static final int POST_CHECK_DELAY_MS = 200;
+  private final Handler postHandler = new Handler(Looper.getMainLooper());
+  private int postChecks = 0;
 
   ////////////////////////////////////////////////////////////////////////////////////////////////
   // Construction methods
@@ -161,6 +172,13 @@ public class FocusManagerInternal {
       boolean forceRefocusIfAlreadyFocused,
       @NonNull FocusActionInfo focusActionInfo,
       @Nullable EventId eventId) {
+    if (focusActionInfo.sourceAction == FocusActionInfo.SCREEN_STATE_CHANGE
+        || focusActionInfo.sourceAction == FocusActionInfo.ENSURE_ON_SCREEN) {
+      AccessibilityNodeInfoCompat post = XListFocus.findReturnTarget(node);
+      if (post != null) {
+        node = post;
+      }
+    }
     if (isAccessibilityFocused(node)) {
       // The isAccessibilityFocused() method for a node inside a WebView sometimes does not work
       // correctly, so always clearing a11y focus then performing an a11y focused action on the node
@@ -252,6 +270,37 @@ public class FocusManagerInternal {
       // Has focus on screen.
       LogUtils.d(TAG, String.format("%s: Return, accessibility focus is already there.", subTag));
       return true;
+    }
+
+    // In X, a post can go away and come back while its list settles. Going to the top of the screen
+    // would lose the place, so without the post, wait for it or for the next navigation.
+    if (XListFocus.isListOnScreen(service)) {
+      AccessibilityNodeInfoCompat post = XListFocus.findItem();
+      LogUtils.d(TAG, "%s: Keep the place in the list of X, post=%s", subTag, post);
+      postHandler.removeCallbacksAndMessages(null);
+      boolean isGone = post == null && postChecks >= MAX_POST_CHECKS;
+      if (isGone) {
+        post = XListFocus.findPivot();
+      }
+      if (post == null) {
+        if (!isGone) {
+          postChecks++;
+          postHandler.postDelayed(
+              () -> ensureAccessibilityFocusOnScreen(EVENT_ID_UNTRACKED), POST_CHECK_DELAY_MS);
+        }
+        return true;
+      }
+      return pipeline.returnFeedback(
+              eventId,
+              Focus.builder()
+                  .setAction(Focus.Action.FOCUS)
+                  .setFocusActionInfo(
+                      FocusActionInfo.builder()
+                          .setForceMuteFeedback(!isGone)
+                          .setSourceAction(FocusActionInfo.ENSURE_ON_SCREEN)
+                          .setInitialFocusType(FocusActionInfo.RESTORED_LAST_FOCUS)
+                          .build())
+                  .setTarget(post));
     }
 
     // On TV, we only try to follow input focus.
@@ -476,6 +525,9 @@ public class FocusManagerInternal {
       // AccessibilityFocusActionHistory makes copy of the node, no need to obtain() here.
       history.onAccessibilityFocusAction(
           node, focusActionInfo, currentTime, screenState.getStableScreenState());
+      XListFocus.onFocused(node);
+      postChecks = 0;
+      postHandler.removeCallbacksAndMessages(null);
     }
     LogUtils.d(
         TAG,

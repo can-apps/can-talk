@@ -25,7 +25,6 @@ import static com.google.android.accessibility.talkback.TalkBackExitController.T
 import static com.google.android.accessibility.talkback.TalkBackExitController.TalkBackMistriggeringRecoveryType.TYPE_TALKBACK_EXIT_BANNER;
 import static com.google.android.accessibility.talkback.TalkBackExitController.TalkBackMistriggeringRecoveryType.TYPE_TALKBACK_EXIT_WATERMARK;
 import static com.google.android.accessibility.talkback.TalkBackServiceDumpHelperKt.getConditionDefault;
-import static com.google.android.accessibility.talkback.TalkBackServiceDumpHelperKt.getConditionDefaultVerboseOnly;
 import static com.google.android.accessibility.talkback.TalkBackServiceDumpHelperKt.getConditionGivenArgs;
 import static com.google.android.accessibility.talkback.analytics.TalkBackAnalytics.GESTURE_SPLIT_TAP;
 import static com.google.android.accessibility.talkback.compositor.roledescription.RoleDescriptionExtractor.DESC_ORDER_NAME_ROLE_STATE_POSITION;
@@ -268,6 +267,7 @@ import com.google.android.accessibility.utils.PackageManagerUtils;
 import com.google.android.accessibility.utils.Performance;
 import com.google.android.accessibility.utils.Performance.EventId;
 import com.google.android.accessibility.utils.Performance.StageId;
+import com.google.android.accessibility.utils.XPostSummary;
 import com.google.android.accessibility.utils.Role;
 import com.google.android.accessibility.utils.ServiceKeyEventListener;
 import com.google.android.accessibility.utils.ServiceStateListener;
@@ -612,8 +612,6 @@ public class TalkBackService extends AccessibilityServiceCompat
 
   private static final String TAG = "TalkBackService";
 
-  private static final boolean IS_DEBUG_BUILD =
-      "eng".equals(Build.TYPE) || "userdebug".equals(Build.TYPE);
 
   /**
    * List of key event processors. Processors in the list are sent the event in the order they were
@@ -1069,8 +1067,14 @@ public class TalkBackService extends AccessibilityServiceCompat
     }
   }
 
+  /** Learns the words of the X app for the language in use, in the background since it is slow. */
+  private void loadXWords() {
+    new Thread(() -> XPostSummary.loadWords(getApplicationContext()), "XWords").start();
+  }
+
   @Override
   public void onConfigurationChanged(Configuration newConfig) {
+    loadXWords();
     if (brailleWebNavigationController != null) brailleWebNavigationController.dismiss(false);
     if (clipboardHistoryController != null) clipboardHistoryController.dismiss();
     if (brailleAppSearchController != null) {
@@ -2131,6 +2135,7 @@ public class TalkBackService extends AccessibilityServiceCompat
   @Override
   protected void onServiceConnected() {
     super.onServiceConnected();
+    loadXWords();
     EventId talkbackOnEventId =
         Performance.getInstance().onHintEventReceived(Performance.HINT_SUB_TYPE_TALKBACK_ON);
 
@@ -4827,19 +4832,44 @@ public class TalkBackService extends AccessibilityServiceCompat
   final DumpComponent componentNodeHierarchy =
       new DumpComponent(
           "node_hierarchy",
-          "dump the node hierarchy of the current layout as TalkBack perceives them (DEBUG mode"
-              + " only)",
-          getConditionDefaultVerboseOnly(),
+          "dump the node hierarchy of the current layout as TalkBack perceives them",
+          // Only when asked for by name: it holds the text on screen, which must not end up in an
+          // ordinary bug report. Only adb and the system may dump a service.
+          getConditionGivenArgs(),
           dumpLogger -> {
-            if (!IS_DEBUG_BUILD) {
-              dumpLogger.log("Can not dump information for node_hierarchy in a non-debug type.");
-              return Unit.INSTANCE;
-            }
             dumpLogger.log("Current Node Hierarchy:");
             TreeDebug.logNodeTreesOnAllDisplays(this, dumpLogger);
             dumpLogger.log("");
             return Unit.INSTANCE;
           });
+  final DumpComponent componentFocusOrder =
+      new DumpComponent(
+          "focus_order",
+          "dump the stops of linear navigation in the active window, with what each one says and"
+              + " its actions, and the latest speech",
+          getConditionGivenArgs(),
+          dumpLogger -> {
+            FocusOrderDump.dump(
+                this, compositor, nodeMenuRuleProcessor, speechController, dumpLogger);
+            return Unit.INSTANCE;
+          });
+  /**
+   * Makes a gesture, to audit apps over adb: touches injected with {@code adb shell input} skip
+   * touch exploration and reach the app itself.
+   */
+  private DumpComponent gestureDumpComponent(String name, int gestureId) {
+    return new DumpComponent(
+        name,
+        "make this gesture",
+        getConditionGivenArgs(),
+        dumpLogger -> {
+          // After the dump, since a gesture can wait for the app.
+          new android.os.Handler(android.os.Looper.getMainLooper())
+              .post(() -> handleOnGestureById(Display.DEFAULT_DISPLAY, gestureId));
+          return Unit.INSTANCE;
+        });
+  }
+
   final DumpComponent componentBasicInfo =
       new DumpComponent(
           "basic_info",
@@ -4945,13 +4975,19 @@ public class TalkBackService extends AccessibilityServiceCompat
                     componentBasicInfo,
                     componentCompositorState,
                     componentDevInfo,
+                    componentFocusOrder,
                     componentGestureMapping,
                     componentHelp,
                     componentNodeHierarchy,
                     componentPerfMetrics,
                     componentPerfMetricsClear,
                     componentSpeechController,
-                    componentSpeechCache)
+                    componentSpeechCache,
+                    gestureDumpComponent("swipe_left", AccessibilityService.GESTURE_SWIPE_LEFT),
+                    gestureDumpComponent("swipe_right", AccessibilityService.GESTURE_SWIPE_RIGHT),
+                    gestureDumpComponent("swipe_up", AccessibilityService.GESTURE_SWIPE_UP),
+                    gestureDumpComponent("swipe_down", AccessibilityService.GESTURE_SWIPE_DOWN),
+                    gestureDumpComponent("double_tap", AccessibilityService.GESTURE_DOUBLE_TAP))
                 .collect(toCollection(() -> outDumpComponentList)));
   }
 

@@ -50,6 +50,7 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.graphics.Point;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -104,6 +105,7 @@ import com.google.android.accessibility.utils.ScrollableNodeInfo;
 import com.google.android.accessibility.utils.SettingsUtils;
 import com.google.android.accessibility.utils.WebInterfaceUtils;
 import com.google.android.accessibility.utils.WindowUtils;
+import com.google.android.accessibility.utils.XAppProfile;
 import com.google.android.accessibility.utils.input.CursorGranularity;
 import com.google.android.accessibility.utils.input.ScrollEventInterpreter.ScrollTimeout;
 import com.google.android.accessibility.utils.monitor.CollectionState;
@@ -385,6 +387,13 @@ public class FocusProcessorForLogicalNavigation {
     // holds the pivot: nothing that could remove a node has happened since it was saved.
     if (pivot != null && !TraversalTreeCache.holds(pivot) && !pivot.refresh()) {
       pivot = null;
+    }
+
+    if ((pivot == null || !pivot.isAccessibilityFocused()) && XListFocus.isListOnScreen(service)) {
+      AccessibilityNodeInfoCompat post = XListFocus.findPivot();
+      if (post != null) {
+        return post;
+      }
     }
 
     // If we cannot find a pivot, or the pivot is not accessible, choose the root node of the active
@@ -1537,7 +1546,8 @@ public class FocusProcessorForLogicalNavigation {
           @Override
           public boolean accept(AccessibilityNodeInfoCompat node) {
             return (Role.getRole(node) == Role.ROLE_WEB_VIEW)
-                && WebInterfaceUtils.supportsWebActions(node);
+                && WebInterfaceUtils.supportsWebActions(node)
+                && !XAppProfile.isFolded(node);
           }
         }.or(nodeFilter);
 
@@ -1877,7 +1887,8 @@ public class FocusProcessorForLogicalNavigation {
           @Override
           public boolean accept(AccessibilityNodeInfoCompat node) {
             return (Role.getRole(node) == Role.ROLE_WEB_VIEW)
-                && WebInterfaceUtils.supportsWebActions(node);
+                && WebInterfaceUtils.supportsWebActions(node)
+                && !XAppProfile.isFolded(node);
           }
         }.or(nodeFilter);
 
@@ -2590,6 +2601,15 @@ public class FocusProcessorForLogicalNavigation {
             pivot,
             /* includeSelf= */ true,
             WindowUtils.isScreenLayoutRTL(service));
+    if (XAppProfile.isIn(pivot)) {
+      return autoScrollAtEdgeInX(
+          scrollableNodeInfo,
+          pivot,
+          ignoreDescendantsOfPivot,
+          navigationAction,
+          windowOrderedStrategy,
+          eventId);
+    }
     if (scrollableNodeInfo == null) {
       return false;
     }
@@ -2612,6 +2632,44 @@ public class FocusProcessorForLogicalNavigation {
     }
 
     return autoScroll(scrollableNodeInfo, pivot, navigationAction, eventId);
+  }
+
+  /**
+   * Like {@link #autoScrollAtEdge}, for the X app. When a row of suggested people ends inside a
+   * timeline, goes on with the timeline, and never changes to another tab.
+   */
+  private boolean autoScrollAtEdgeInX(
+      @Nullable ScrollableNodeInfo scrollableNodeInfo,
+      @NonNull AccessibilityNodeInfoCompat pivot,
+      boolean ignoreDescendantsOfPivot,
+      NavigationAction navigationAction,
+      @Nullable OrderedTraversalStrategy windowOrderedStrategy,
+      EventId eventId) {
+    while (scrollableNodeInfo != null) {
+      AccessibilityNodeInfoCompat scrollableNode = scrollableNodeInfo.getNode();
+      if (!XAppProfile.isTabPager(scrollableNode)
+          && !(scrollableNode.equals(pivot) && ignoreDescendantsOfPivot)) {
+        if (!TraversalStrategyUtils.isAutoScrollEdgeListItem(
+            pivot,
+            scrollableNodeInfo,
+            ignoreDescendantsOfPivot,
+            navigationAction.searchDirection,
+            focusFinder,
+            windowOrderedStrategy)) {
+          return false;
+        }
+        if (autoScroll(scrollableNodeInfo, pivot, navigationAction, eventId)) {
+          return true;
+        }
+      }
+      scrollableNodeInfo =
+          ScrollableNodeInfo.findScrollableNodeForDirection(
+              navigationAction.searchDirection,
+              /* pivot= */ scrollableNode,
+              /* includeSelf= */ false,
+              WindowUtils.isScreenLayoutRTL(service));
+    }
+    return false;
   }
 
   /**
@@ -3135,6 +3193,12 @@ public class FocusProcessorForLogicalNavigation {
       }
     }
 
+    if (XAppProfile.isIn(scrolledNode) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      // X's events come later than this, so Android still has the posts as they were before the
+      // scroll, and those that have just scrolled in would be skipped as not visible.
+      service.clearCachedSubtree(scrolledNode.unwrap());
+    }
+
     // Local TraversalStrategy generated in sub-tree of scrolledNode.
     TraversalStrategy localTraversalStrategy =
         TraversalStrategyUtils.getTraversalStrategy(
@@ -3193,6 +3257,18 @@ public class FocusProcessorForLogicalNavigation {
       }
 
       if (nodeToFocus == null) {
+        AccessibilityNodeInfoCompat ad =
+            XAppProfile.findAdOnScreen(
+                scrolledNode,
+                /* backward= */ TraversalStrategyUtils.getLogicalDirection(
+                        sourceAction.searchDirection, WindowUtils.isScreenLayoutRTL(service))
+                    == TraversalStrategy.SEARCH_FOCUS_BACKWARD);
+        if (ad != null) {
+          // An ad takes up the whole screen. Go on past it.
+          onDirectionalNavigationAction(
+              /* pivot= */ ad, /* ignoreDescendantsOfPivot= */ false, navigationAction, eventId);
+          return;
+        }
         // Since there is no visible/valid accessibility focus on screen, we play safe and don't
         // repeat navigation action without a valid pivot node.
         return;

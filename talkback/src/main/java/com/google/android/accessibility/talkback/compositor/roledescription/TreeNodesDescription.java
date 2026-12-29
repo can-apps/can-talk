@@ -277,6 +277,14 @@ public class TreeNodesDescription {
       AccessibilityEvent event,
       boolean shouldIterateChildren,
       boolean shouldAppendChildNode) {
+    if (shouldIterateChildren) {
+      List<CharSequence> postDescription =
+          XPostDescription.describe(node, context, globalVariables);
+      if (postDescription != null) {
+        return CompositorUtils.joinCharSequences(
+            postDescription, CompositorUtils.getSeparator(), PRUNE_EMPTY);
+      }
+    }
     int role = Role.getRole(node);
     List<CharSequence> joinList = new ArrayList<>();
     // Join the role description text.

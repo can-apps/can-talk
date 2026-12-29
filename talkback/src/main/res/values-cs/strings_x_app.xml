@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Action that opens the profile of the author of a post in the X app. -->
+  <string name="x_open_profile">Zobrazit profil</string>
+  <!-- Action that opens the post that a post in the X app quotes. -->
+  <string name="x_open_quote">Otevřít citovaný příspěvek</string>
+  <!-- Said before the post that a post in the X app quotes. -->
+  <string name="x_quote">Citace</string>
+  <!-- Said after the name of a verified account of the X app. -->
+  <string name="x_verified">Ověřený účet</string>
+  <!-- Counts under a post in the X app. The count can be shortened, such as 1.4K. -->
+  <plurals name="x_replies">
+    <item quantity="one">%1$s odpověď</item>
+    <item quantity="few">%1$s odpovědi</item>
+    <item quantity="many">%1$s odpovědí</item>
+    <item quantity="other">%1$s odpovědí</item>
+  </plurals>
+  <plurals name="x_reposts">
+    <item quantity="one">%1$s repost</item>
+    <item quantity="few">%1$s reposty</item>
+    <item quantity="many">%1$s repostu</item>
+    <item quantity="other">%1$s repostů</item>
+  </plurals>
+  <plurals name="x_likes">
+    <item quantity="one">%1$s To se mi líbí</item>
+    <item quantity="few">%1$s To se mi líbí</item>
+    <item quantity="many">%1$s To se mi líbí</item>
+    <item quantity="other">%1$s To se mi líbí</item>
+  </plurals>
+  <plurals name="x_bookmarks">
+    <item quantity="one">%1$s záložka</item>
+    <item quantity="few">%1$s záložky</item>
+    <item quantity="many">%1$s záložky</item>
+    <item quantity="other">%1$s záložek</item>
+  </plurals>
+</resources>
