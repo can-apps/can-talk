@@ -1,4 +1,8 @@
-CAN Talk 1.0.13
+CAN Talk 1.0.14
 
-- En el control remoto de NVDA, el botón Equipos guardados vuelve a abrir la lista de equipos con el lector de pantalla. En las versiones recientes de Android la pantalla quedaba debajo de la barra de título y el doble toque no llegaba al botón.
-- Equipos guardados ya no deja de abrirse en silencio después de que la sesión se desconecta al bloquear el teléfono.
+- En la app X, cada tuit vuelve a ser un solo elemento. Responder, repostear, Me gusta, guardar, compartir, ver el perfil y las demás opciones están en el menú de acciones, sin tener que recorrer cada botón.
+- Al leer la cronología de X, el foco ya no salta a tuits anteriores ni omite los que acaban de aparecer.
+- Los tuits con cita se leen en el mismo orden que en la web: autor, cuenta verificada, usuario, hora y texto; después, los datos y el texto del tuit citado. Una acción nueva permite abrir la cita.
+- Los anuncios de X se omiten al deslizar entre tuits. Si se toca uno, se sigue leyendo.
+- Al volver de un tuit o de un video en X, el foco regresa al lugar donde estaba.
+- Estos cambios solo se aplican a la app X; las demás apps funcionan igual que antes.
