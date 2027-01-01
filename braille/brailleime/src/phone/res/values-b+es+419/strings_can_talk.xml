@@ -63,4 +63,8 @@
 
   <string name="instruction_section_system_title">9. Menú de opciones y acciones del sistema</string>
   <string name="instruction_section_system_body">• Abrir menú de opciones contextual: Desliza 3 dedos hacia ARRIBA.\n• Ocultar teclado braille: Desliza 2 dedos hacia ABAJO.\n• Cambiar al siguiente teclado (ej. Gboard): Desliza 3 dedos hacia ABAJO.\n• Enviar / Acción del formulario (Submit): Desliza 2 dedos hacia ARRIBA.</string>
+  <string name="title_pref_dot_hold_delay">Tiempo para mantener un punto</string>
+  <string name="summary_pref_dot_hold_delay">%1$s. Un punto mantenido no se escribe: sirve para los gestos de mantener y deslizar.</string>
+  <string name="value_dot_hold_delay_system">Predeterminado del sistema (%1$d milisegundos)</string>
+  <string name="value_dot_hold_delay_ms">%1$d milisegundos</string>
 </resources>

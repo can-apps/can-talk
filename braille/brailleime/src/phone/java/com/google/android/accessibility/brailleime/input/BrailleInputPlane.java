@@ -42,6 +42,7 @@ import android.os.Vibrator;
 import androidx.annotation.ColorInt;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import com.google.android.accessibility.braille.common.BrailleUserPreferences;
 import com.google.android.accessibility.braille.common.BrailleCommonTalkBackSpeaker;
 import com.google.android.accessibility.braille.common.Constants.BrailleType;
 import com.google.android.accessibility.braille.common.TalkBackSpeaker;
@@ -421,6 +422,10 @@ public abstract class BrailleInputPlane {
         onSequentialDotTapped(event.getX(), event.getY());
       }
       return true;
+    }
+    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      // Read at the start of each touch, so that a change in settings works at once.
+      multitouchHandler.setHoldDelayMillis(BrailleUserPreferences.readDotHoldDelayMs(context));
     }
     boolean result = multitouchHandler.onTouchEvent(event);
     customOnGestureListener.onHeldDotsChanged(

@@ -28,6 +28,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
+import android.view.ViewConfiguration;
 import androidx.appcompat.app.AlertDialog;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -403,8 +404,39 @@ public class BrailleImePreferencesActivity extends PreferencesActivity {
         }
       }
 
+      configureDotHoldDelayPref();
+
       // Preferred braille grade
       updateBrailleGradeSummary();
+    }
+
+    /** Sets up how long dots are held before they count as held, stored in milliseconds. */
+    private void configureDotHoldDelayPref() {
+      ListPreference pref = findPreference(getString(R.string.pref_brailleime_dot_hold_delay));
+      if (pref == null) {
+        return;
+      }
+      pref.setEntryValues(
+          BrailleUserPreferences.DOT_HOLD_DELAY_CHOICES_MS.stream()
+              .map(String::valueOf)
+              .toArray(CharSequence[]::new));
+      pref.setEntries(
+          BrailleUserPreferences.DOT_HOLD_DELAY_CHOICES_MS.stream()
+              .map(
+                  ms ->
+                      ms == 0
+                          ? getString(
+                              R.string.value_dot_hold_delay_system,
+                              ViewConfiguration.getLongPressTimeout())
+                          : getString(R.string.value_dot_hold_delay_ms, ms))
+              .toArray(CharSequence[]::new));
+      if (pref.findIndexOfValue(pref.getValue()) < 0) {
+        pref.setValue("0");
+      }
+      pref.setSummaryProvider(
+          preference ->
+              getString(
+                  R.string.summary_pref_dot_hold_delay, ((ListPreference) preference).getEntry()));
     }
 
     private void showSwitchInputCodeGestureTipDialog() {

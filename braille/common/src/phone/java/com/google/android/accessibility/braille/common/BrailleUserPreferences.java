@@ -322,6 +322,33 @@ public class BrailleUserPreferences {
         .apply();
   }
 
+  /**
+   * The dot hold delays offered for the braille keyboard, in milliseconds; 0 is the touch and hold
+   * delay of the system. Shorter delays would turn dots that are pressed slowly into held dots,
+   * which type nothing.
+   */
+  public static final ImmutableList<Integer> DOT_HOLD_DELAY_CHOICES_MS =
+      ImmutableList.of(0, 250, 300, 350, 400, 500, 600, 800, 1000, 1500);
+
+  private static final int DOT_HOLD_DELAY_MIN_MS = 250;
+  private static final int DOT_HOLD_DELAY_MAX_MS = 1500;
+
+  /** Reads how long dots are held before they count as held, in ms; 0 follows the system. */
+  public static int readDotHoldDelayMs(Context context) {
+    return dotHoldDelayMs(
+        getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)
+            .getString(context.getString(R.string.pref_brailleime_dot_hold_delay), "0"));
+  }
+
+  /** The delay that a stored {@code value} gives: 0, or a value within the offered range. */
+  @VisibleForTesting
+  static int dotHoldDelayMs(String value) {
+    Integer ms = value == null ? null : Ints.tryParse(value);
+    return ms == null || ms <= 0
+        ? 0
+        : Ints.constrainToRange(ms, DOT_HOLD_DELAY_MIN_MS, DOT_HOLD_DELAY_MAX_MS);
+  }
+
   /** Reads reverse dots mode status. */
   public static boolean readReverseDotsMode(Context context) {
     return getSharedPreferences(context, BRAILLE_SHARED_PREFS_FILENAME)

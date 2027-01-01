@@ -64,4 +64,8 @@
 
   <string name="instruction_section_system_title" tools:ignore="MissingTranslation">9. Options menu and system controls</string>
   <string name="instruction_section_system_body" tools:ignore="MissingTranslation">• Open options context menu: Swipe 3 fingers UP.\n• Hide Braille keyboard: Swipe 2 fingers DOWN.\n• Switch to next input method (e.g. Gboard): Swipe 3 fingers DOWN.\n• Submit / Action (Send): Swipe 2 fingers UP.</string>
+  <string name="title_pref_dot_hold_delay" tools:ignore="MissingTranslation">Time to hold a dot</string>
+  <string name="summary_pref_dot_hold_delay" tools:ignore="MissingTranslation">%1$s. Held dots are not typed: they are used for hold and swipe gestures.</string>
+  <string name="value_dot_hold_delay_system" tools:ignore="MissingTranslation">System default (%1$d ms)</string>
+  <string name="value_dot_hold_delay_ms" tools:ignore="MissingTranslation">%1$d ms</string>
 </resources>

@@ -171,6 +171,7 @@ internal object BackupPreferenceTypes {
     "pref_brailleime_auto_capitalize" to TalkBackBackup.PrefType.BOOLEAN,
     "pref_brailleime_auto_launch_tutorial" to TalkBackBackup.PrefType.BOOLEAN,
     "pref_brailleime_change_gesture_intro_again" to TalkBackBackup.PrefType.BOOLEAN,
+    "pref_brailleime_dot_hold_delay" to TalkBackBackup.PrefType.STRING,
     "pref_brailleime_exit_keyboard_count" to TalkBackBackup.PrefType.INT,
     "pref_brailleime_flip_dots_vertically" to TalkBackBackup.PrefType.BOOLEAN,
     "pref_brailleime_keep_open_after_send" to TalkBackBackup.PrefType.BOOLEAN,

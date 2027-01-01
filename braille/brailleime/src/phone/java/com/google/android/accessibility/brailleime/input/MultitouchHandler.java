@@ -126,6 +126,9 @@ class MultitouchHandler {
 
   private long longHoldDurationMinMillis;
 
+  /** How long dots are held before they count as held, or 0 for the delay of the system. */
+  private long holdDelayMillis;
+
   /** Interface for recognizing a Hold. */
   interface HoldRecognizer {
     /**
@@ -173,6 +176,18 @@ class MultitouchHandler {
    */
   void setAccumulationMode(boolean accumulationMode) {
     this.isAccumulationMode = accumulationMode;
+  }
+
+  /**
+   * Sets how long dots are held, without fingers added or lifted, before they count as held. 0 uses
+   * the touch and hold delay of the system. The calibration hold keeps its own duration.
+   */
+  void setHoldDelayMillis(long holdDelayMillis) {
+    this.holdDelayMillis = holdDelayMillis;
+  }
+
+  private long holdDelayMillis() {
+    return holdDelayMillis > 0 ? holdDelayMillis : ViewConfiguration.getLongPressTimeout();
   }
 
   /** Gets the accumulation mode. */
@@ -240,7 +255,7 @@ class MultitouchHandler {
               && holdRecognizer.isHoldRecognized(getActivePoints().size())) {
             Optional<PointerWithHistory> inactivePointHistory =
                 getLastRecentlyInactivatedPointsHistory(
-                    SystemClock.uptimeMillis() - ViewConfiguration.getLongPressTimeout());
+                    SystemClock.uptimeMillis() - holdDelayMillis());
             if (inactivePointHistory.isPresent()
                 && !inactivePointHistory.get().isHoldInProgress
                 && !holdRecognizer.isHoldRecognized(getActivePoints().size() + 1)) {
@@ -383,7 +398,7 @@ class MultitouchHandler {
       PointerWithHistory pointerWithHistory =
           new PointerWithHistory(actionPointerId, point, eventTime);
       activePointers.put(actionPointerId, pointerWithHistory);
-      handler.postDelayed(holdRunnable, ViewConfiguration.getLongPressTimeout());
+      handler.postDelayed(holdRunnable, holdDelayMillis());
       handler.postDelayed(longHoldRunnable, longHoldDurationMinMillis);
     } else if (action == MotionEvent.ACTION_CANCEL) {
       clearPointerCollections();
@@ -393,7 +408,7 @@ class MultitouchHandler {
       transferPointerToInactive(actionPointerId, eventTime);
       recognizeStationaryModifiers(eventTime);
       handler.removeCallbacksAndMessages(null);
-      handler.postDelayed(holdRunnable, ViewConfiguration.getLongPressTimeout());
+      handler.postDelayed(holdRunnable, holdDelayMillis());
       handler.postDelayed(longHoldRunnable, longHoldDurationMinMillis);
       // Resolve before another finger lifts or a sensor changes the layout.
       holdAndSwipeRunnable.run();
