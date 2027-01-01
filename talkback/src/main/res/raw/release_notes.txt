@@ -1,8 +1,17 @@
-CAN Talk 1.0.14
+CAN Talk 1.0.15
 
-- En la app X, cada tuit vuelve a ser un solo elemento. Responder, repostear, Me gusta, guardar, compartir, ver el perfil y las demás opciones están en el menú de acciones, sin tener que recorrer cada botón.
-- Al leer la cronología de X, el foco ya no salta a tuits anteriores ni omite los que acaban de aparecer.
-- Los tuits con cita se leen en el mismo orden que en la web: autor, cuenta verificada, usuario, hora y texto; después, los datos y el texto del tuit citado. Una acción nueva permite abrir la cita.
-- Los anuncios de X se omiten al deslizar entre tuits. Si se toca uno, se sigue leyendo.
-- Al volver de un tuit o de un video en X, el foco regresa al lugar donde estaba.
-- Estos cambios solo se aplican a la app X; las demás apps funcionan igual que antes.
+Novedades
+
+- Teclado braille: la nueva opción Tiempo para mantener un punto permite elegir entre el tiempo del sistema y de 250 a 1500 milisegundos. También se aplica al teclado de NVDA Remote.
+- Inteligencia artificial: ahora puedes guardar hasta 10 claves de API por servicio en Gemini, Groq y OpenAI, y pegar varias a la vez. Cuando una llega a su límite o es rechazada, CAN Talk usa la siguiente del mismo servicio. Nunca cambia a otro servicio. La clave que ya tenías sigue funcionando.
+- La lista de claves indica cuál está en uso, cuál llegó a su límite y cuál fue rechazada. Cada clave se identifica por sus últimos cuatro caracteres.
+- NVDA Remote: el nuevo botón Conectar con un enlace usa el enlace que copiaste, aunque esté dentro de un mensaje, o te permite pegarlo. Antes de conectar indica el servidor y el puerto. Solo acepta enlaces para controlar la computadora desde el teléfono.
+
+Correcciones
+
+- Al describir la pantalla, el texto de los campos de contraseña ya no se incluye en la lista de elementos que se envía a la IA. La captura de pantalla se sigue enviando, así que una contraseña visible aún puede aparecer en la imagen.
+- En Google Messages, al deslizar ya no se omiten los mensajes que quedan debajo del cuadro de escritura.
+- El menú de acciones muestra acciones de algunas apps que antes se descartaban por error.
+- El doble toque y los demás toques múltiples admiten que el último toque dure un poco más.
+- Se evita que un valor no válido en un indicador de progreso afecte a los sonidos del lector.
+- Se previene un posible cierre de CAN Talk al desinstalar una app en algunas tabletas.
