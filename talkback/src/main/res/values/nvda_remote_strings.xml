@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
   <string name="nvda_remote_lock_button">When locking the screen: %1$s. Press to change.</string>
   <string name="nvda_remote_lock_disconnect">Disconnect</string>
   <string name="nvda_remote_lock_mute">Mute only</string>
@@ -126,4 +126,13 @@
   <string name="nvda_remote_caps">Caps Lock</string>
   <string name="nvda_remote_emoji">Emojis</string>
   <string name="nvda_remote_period">Period</string>
+  <string name="nvda_remote_link_connect" tools:ignore="MissingTranslation">Connect with a link</string>
+  <string name="nvda_remote_link_message" tools:ignore="MissingTranslation">Paste the NVDA Remote link here. You can also paste the whole message that contains it.</string>
+  <string name="nvda_remote_link_hint" tools:ignore="MissingTranslation">NVDA Remote link</string>
+  <string name="nvda_remote_link_continue" tools:ignore="MissingTranslation">Continue</string>
+  <string name="nvda_remote_link_invalid" tools:ignore="MissingTranslation">No valid NVDA Remote link was found. Copy it again and paste it here.</string>
+  <string name="nvda_remote_link_confirm" tools:ignore="MissingTranslation">Server: %1$s, port %2$d.\n\nConnect only if you trust whoever sent you the link.</string>
+  <string name="nvda_remote_link_other" tools:ignore="MissingTranslation">Use another link</string>
+  <string name="nvda_remote_link_controls_phone" tools:ignore="MissingTranslation">This link would let the computer control the phone, and CAN Talk only controls the computer. In NVDA, connect with Allow this computer to be controlled, copy the link again and use it here.</string>
+  <string name="nvda_remote_link_help" tools:ignore="MissingTranslation">Connect with a link uses the NVDA Remote link that you copied, or asks for it. It shows the server before connecting. In NVDA, connect with Allow this computer to be controlled and copy the link from the Remote menu. The link is not saved: once connected, you can check Save this computer.</string>
 </resources>

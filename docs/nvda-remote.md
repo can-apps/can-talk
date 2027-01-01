@@ -24,6 +24,15 @@ en el certificado una vez o confiar permanentemente en el servidor guardando
 su huella por nombre de host. Si el certificado cambia, se vuelve a solicitar
 confirmación.
 
+## Conectar con un enlace
+
+**Conectar con un enlace** usa el enlace `nvdaremote://` copiado, también si está
+dentro de un mensaje. Si no hay ninguno válido, abre un campo para pegarlo.
+Siempre muestra servidor y puerto antes de conectar, nunca la clave. No se guarda
+nada: ya conectado se puede marcar **Guardar este equipo**. CAN Talk solo acepta
+enlaces con los que controla la computadora (`mode=leader` o `master`); los que
+darían el control del teléfono se rechazan con una explicación.
+
 ## Equipos guardados
 
 El formulario añade una casilla **Guardar este equipo**, desmarcada al abrir,

@@ -126,4 +126,13 @@
   <string name="nvda_remote_caps">Bloqueo de mayúsculas</string>
   <string name="nvda_remote_emoji">Emojis</string>
   <string name="nvda_remote_period">Punto</string>
+  <string name="nvda_remote_link_connect">Conectar con un enlace</string>
+  <string name="nvda_remote_link_message">Pega aquí el enlace de NVDA Remote. También puedes pegar el mensaje completo que lo contiene.</string>
+  <string name="nvda_remote_link_hint">Enlace de NVDA Remote</string>
+  <string name="nvda_remote_link_continue">Continuar</string>
+  <string name="nvda_remote_link_invalid">No se encontró un enlace válido de NVDA Remote. Cópialo otra vez y pégalo aquí.</string>
+  <string name="nvda_remote_link_confirm">Servidor: %1$s, puerto %2$d.\n\nConecta solo si confías en quien te envió el enlace.</string>
+  <string name="nvda_remote_link_other">Usar otro enlace</string>
+  <string name="nvda_remote_link_controls_phone">Con este enlace la computadora controlaría el teléfono, y CAN Talk solo controla la computadora. En NVDA, conecta con Permitir controlar este equipo, copia el enlace otra vez y úsalo aquí.</string>
+  <string name="nvda_remote_link_help">Conectar con un enlace usa el enlace de NVDA Remote que copiaste o te lo pide. Muestra el servidor antes de conectar. En NVDA, conecta con Permitir controlar este equipo y copia el enlace desde el menú Remoto. El enlace no se guarda: ya conectado, puedes marcar Guardar este equipo.</string>
 </resources>

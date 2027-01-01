@@ -9,7 +9,9 @@ import android.widget.Button
 import androidx.appcompat.app.AlertDialog
 import com.google.android.accessibility.talkback.R
 import com.google.android.accessibility.utils.FormFactorUtils
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +56,55 @@ class NvdaRemoteActivityComputersTest {
     } finally {
       NvdaRemoteConnection.refreshScreenLock()
     }
+  }
+
+  @Test
+  fun aCopiedLinkIsConfirmedBeforeConnecting() {
+    val dialog = openLink("Conéctate: nvdaremote://example.com:7000?key=secret&mode=leader")
+    val message = dialog.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString()
+    assertTrue(message, message.contains("example.com") && message.contains("7000"))
+    assertTrue("The key must not be shown", !message.contains("secret"))
+    assertEquals(View.VISIBLE, dialog.getButton(AlertDialog.BUTTON_POSITIVE).visibility)
+    assertNull(NvdaRemoteConnection.session)
+  }
+
+  @Test
+  fun aLinkThatWouldControlThePhoneCannotConnect() {
+    val dialog = openLink("nvdaremote://example.com?key=secret&mode=follower")
+    assertEquals(View.GONE, dialog.getButton(AlertDialog.BUTTON_POSITIVE).visibility)
+  }
+
+  @Test
+  fun withoutACopiedLinkItIsAskedForAndAWrongOneKeepsTheDialogOpen() {
+    val dialog = openLink("hola")
+    val field = findEditor(dialog.window!!.decorView)
+    assertNotNull("No field for the link", field)
+    field!!.setText("nvdaremote://nada")
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+    settle()
+    assertTrue(dialog.isShowing)
+    field.setText("nvdaremote://example.com?key=secret&mode=leader")
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+    settle()
+    assertTrue(!dialog.isShowing)
+    assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
+  }
+
+  private fun openLink(copied: String): AlertDialog {
+    val application = RuntimeEnvironment.getApplication()
+    FormFactorUtils.initialize(application)
+    application.getSystemService(android.content.ClipboardManager::class.java)
+      .setPrimaryClip(android.content.ClipData.newPlainText("", copied))
+    val activity = Robolectric.buildActivity(NvdaRemoteActivity::class.java).setup().get()
+    findButton(activity.window.decorView, activity.getString(R.string.nvda_remote_link_connect))!!.performClick()
+    settle()
+    return ShadowDialog.getLatestDialog() as AlertDialog
+  }
+
+  private fun findEditor(view: View): android.widget.EditText? {
+    if (view is android.widget.EditText) return view
+    if (view is ViewGroup) for (index in 0 until view.childCount) findEditor(view.getChildAt(index))?.let { return it }
+    return null
   }
 
   private fun settle() {

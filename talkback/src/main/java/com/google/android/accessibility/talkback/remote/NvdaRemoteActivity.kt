@@ -51,6 +51,7 @@ class NvdaRemoteActivity : AppCompatActivity() {
   private lateinit var text: EditText
   private lateinit var connectButton: Button
   private lateinit var computersButton: Button
+  private lateinit var linkButton: Button
   /** Server, port and key, with their labels: only while disconnected. */
   private val connectionViews = mutableListOf<View>()
   private lateinit var showKey: CheckBox
@@ -168,6 +169,7 @@ class NvdaRemoteActivity : AppCompatActivity() {
     status = label(R.string.nvda_remote_disconnected)
     button(R.string.nvda_remote_gestures, true) { finishInput { setControl(true) } }
     computersButton = button(R.string.nvda_computers_title) { finishInput { setControl(false, false); computers.show() } }
+    linkButton = button(R.string.nvda_remote_link_connect) { finishInput { connectWithLink() } }
     host = input(R.string.nvda_remote_host, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
     host.setText(preferences(this).getString("host", "nvdaremote.com"))
     port = input(R.string.nvda_remote_port, InputType.TYPE_CLASS_NUMBER)
@@ -406,6 +408,65 @@ class NvdaRemoteActivity : AppCompatActivity() {
       .setPositiveButton(R.string.nvda_remote_connect) { _, _ -> disconnect(false); applyComputer() })
   }
 
+  /** Uses the link on the clipboard, which may be inside a whole message, or asks for one. */
+  private fun connectWithLink() {
+    if (!canShowDialogs() || session != null) return
+    val copied = runCatching {
+      (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.text
+    }.getOrNull()
+    val link = NvdaRemoteLink.find(copied)
+    if (link == null) askForLink() else confirmLink(link)
+  }
+
+  private fun askForLink() {
+    val padding = (24 * resources.displayMetrics.density).toInt()
+    val field = KeyboardSafeEditText(this).apply {
+      id = View.generateViewId()
+      isSaveEnabled = false
+      inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+      setHint(R.string.nvda_remote_link_hint)
+    }
+    val container = FrameLayout(this).apply { setPadding(padding, 0, padding, 0); addView(field) }
+    val created = dialog(AlertDialog.Builder(this).setTitle(R.string.nvda_remote_link_connect)
+      .setMessage(R.string.nvda_remote_link_message)
+      .setView(container)
+      .setNegativeButton(android.R.string.cancel, null)
+      .setPositiveButton(R.string.nvda_remote_link_continue, null))
+    // Set here so that a wrong link leaves the dialog open to correct it.
+    created.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+      TalkBackService.getInstance()?.commitPendingBrailleInput(packageName, field.id)
+      field.post {
+        if (!created.isShowing || !canShowDialogs()) return@post
+        val link = NvdaRemoteLink.find(field.text)
+        if (link == null) announce(R.string.nvda_remote_link_invalid) else confirmLink(link)
+      }
+    }
+  }
+
+  /** Nothing connects until the user has heard which server the link goes to. */
+  private fun confirmLink(link: NvdaRemoteLink) {
+    val builder = AlertDialog.Builder(this).setTitle(R.string.nvda_remote_link_connect)
+      .setNegativeButton(android.R.string.cancel, null)
+      .setNeutralButton(R.string.nvda_remote_link_other) { _, _ -> content.post { if (canShowDialogs()) askForLink() } }
+    if (link.controlsComputer) {
+      builder.setMessage(getString(R.string.nvda_remote_link_confirm, link.endpoint.host, link.endpoint.port))
+        .setPositiveButton(R.string.nvda_remote_connect) { _, _ -> applyLink(link) }
+    } else {
+      builder.setMessage(R.string.nvda_remote_link_controls_phone)
+    }
+    dialog(builder)
+  }
+
+  private fun applyLink(link: NvdaRemoteLink) {
+    if (session != null) return
+    selectedComputer = null
+    saveComputer.isChecked = false
+    updateSaveComputerLabel()
+    host.setText(link.endpoint.host); port.setText(link.endpoint.port.toString()); key.setText(link.key)
+    showKey.isChecked = false
+    requestConnection()
+  }
+
   private fun receiveClipboard(value: String) {
     if (!resumed || screenLocked) return
     setControl(false, false)
@@ -452,7 +513,7 @@ class NvdaRemoteActivity : AppCompatActivity() {
       AlertDialog.Builder(this).setTitle(R.string.nvda_remote_title)
         .setMessage(getString(R.string.nvda_remote_description) + "\n\n" + getString(R.string.nvda_remote_help_text) +
           "\n\n" + getString(R.string.nvda_remote_hold_help) + "\n\n" + getString(R.string.nvda_remote_lock_help) +
-          "\n\n" + getString(R.string.nvda_computers_help))
+          "\n\n" + getString(R.string.nvda_computers_help) + "\n\n" + getString(R.string.nvda_remote_link_help))
         .setPositiveButton(android.R.string.ok, null).show()
     }
     dialog(AlertDialog.Builder(this).setTitle(R.string.nvda_remote_more_options)
@@ -935,6 +996,7 @@ class NvdaRemoteActivity : AppCompatActivity() {
     fun View.shown(visible: Boolean) { visibility = if (visible) View.VISIBLE else View.GONE }
     connectionViews.forEach { it.shown(!connecting) }
     computersButton.shown(!connecting)
+    linkButton.shown(!connecting)
     // Offer saving only before connecting, or once connected to a computer not saved yet.
     saveComputer.shown(!connecting || (ready && (selectedComputer == null || saveComputer.isChecked)))
     remoteButtons.forEach { it.isEnabled = ready; it.shown(ready) }
