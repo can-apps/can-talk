@@ -124,6 +124,7 @@ import com.google.android.libraries.accessibility.utils.log.LogUtils;
 import com.google.errorprone.annotations.CanIgnoreReturnValue;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -199,6 +200,13 @@ public class FocusProcessorForLogicalNavigation {
   // Object-wrapper around static-method getAccessibilityFocus(), for test-mocking.
   private final AccessibilityFocusMonitor accessibilityFocusMonitor;
 
+  // Shows a swipe's target first when a view of the app may cover an item before it.
+  private final CoveredItems coveredItems;
+
+  // Swipes made while coveredItems waits for a list, so that fast swipes aren't lost.
+  private static final int MAX_WAITING_SWIPES = 3;
+  private final ArrayDeque<Pair<NavigationAction, EventId>> waitingSwipes = new ArrayDeque<>();
+
   @NonNull private final TextComposer compositor;
   private final GlobalVariables globalVariables;
 
@@ -220,6 +228,36 @@ public class FocusProcessorForLogicalNavigation {
     this.searchState = searchState;
     this.compositor = compositor;
     this.globalVariables = globalVariables;
+    coveredItems =
+        new CoveredItems(
+            service,
+            focusFinder,
+            accessibilityFocusMonitor,
+            new CoveredItems.Host() {
+              @Override
+              public boolean showOnScreen(AccessibilityNodeInfoCompat node, EventId eventId) {
+                return FocusProcessorForLogicalNavigation.this.showOnScreen(node, eventId);
+              }
+
+              @Override
+              public void focus(
+                  AccessibilityNodeInfoCompat node,
+                  NavigationAction navigationAction,
+                  EventId eventId) {
+                setAccessibilityFocusInternal(node, navigationAction, eventId);
+              }
+
+              @Override
+              public void navigate(NavigationAction navigationAction, EventId eventId) {
+                TraversalTreeCache.clear("covered item search");
+                onNavigationAction(navigationAction, eventId);
+              }
+
+              @Override
+              public void ended() {
+                runWaitingSwipes();
+              }
+            });
     isWindowNavigationSupported = !FormFactorUtils.isAndroidTv();
     filterWindowForWindowNavigation = new WindowNavigationFilter(service, searchState);
   }
@@ -243,6 +281,13 @@ public class FocusProcessorForLogicalNavigation {
       LogUtils.w(TAG, "Cannot perform navigation action: action type undefined.");
       return false;
     }
+    if (coveredItems.isWaiting()
+        && navigationAction.actionType == NavigationAction.DIRECTIONAL_NAVIGATION) {
+      if (waitingSwipes.size() < MAX_WAITING_SWIPES) {
+        waitingSwipes.add(Pair.create(navigationAction, eventId));
+      }
+      return true;
+    }
     AccessibilityNodeInfoCompat pivot = getPivotNodeForNavigationAction(navigationAction);
     if (pivot == null) {
       // Ideally the pivot should never be null. Do the null check in case of exception.
@@ -264,6 +309,14 @@ public class FocusProcessorForLogicalNavigation {
           onScrollOrPageAction(pivot, navigationAction, eventId);
       default -> false;
     };
+  }
+
+  /** Performs the swipes that waited for a covered item, in order, until one has to wait too. */
+  private void runWaitingSwipes() {
+    while (!waitingSwipes.isEmpty() && !coveredItems.isWaiting()) {
+      Pair<NavigationAction, EventId> swipe = waitingSwipes.poll();
+      onNavigationAction(swipe.first, swipe.second);
+    }
   }
 
   @VisibleForTesting
@@ -1391,6 +1444,12 @@ public class FocusProcessorForLogicalNavigation {
     }
 
     AccessibilityNodeInfoCompat target = navigationResult.getNode();
+
+    if (target != null
+        && coveredItems.showTargetFirst(
+            pivot, target, navigationAction, logicalDirection, eventId)) {
+      return true;
+    }
 
     if ((target != null) && navigationAction.shouldScroll) {
       boolean scrolled =
