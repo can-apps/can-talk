@@ -53,7 +53,10 @@ internal class ChatGptRequestPerformer(
     val jpeg: ByteArray?,
     val isJson: Boolean,
     val model: String,
+    /** The manual API keys, or none when the ChatGPT account is used. */
+    val keys: List<String>,
   ) {
+    val triedKeys = mutableSetOf<String>()
     val cancelled = AtomicBoolean(false)
     var currentConnection: HttpURLConnection? = null
   }
@@ -89,7 +92,7 @@ internal class ChatGptRequestPerformer(
 
     val job =
       try {
-        parseGeminiPostData(postData, model)
+        parseGeminiPostData(postData, model, ChatGptAuthManager.getManualApiKeys(prefs))
       } catch (e: JSONException) {
         callbackExecutor.execute {
           callback.onFailure(GeminiFailure.other("Solicitud inválida: ${e.message}"))
@@ -108,14 +111,18 @@ internal class ChatGptRequestPerformer(
   private fun executeRequestWithRetry(
     job: RequestJob,
     callback: GeminiRestResponseCallback,
-    isRetry: Boolean
+    isRetry: Boolean,
+    nextKey: String? = null,
   ) {
     if (job.cancelled.get()) {
       reportFinished(job) { callback.onCancelled() }
       return
     }
 
-    val token = ChatGptAuthManager.getValidAccessToken(context)
+    val rotation = ApiKeyRotation.SHARED
+    val service = ChatGptAuthManager.PROVIDER_CHATGPT
+    val manualKey = nextKey ?: rotation.choose(service, job.keys)
+    val token = manualKey ?: ChatGptAuthManager.getValidAccessToken(context)
     if (token.isNullOrEmpty()) {
       reportFinished(job) {
         callback.onFailure(
@@ -221,7 +228,7 @@ internal class ChatGptRequestPerformer(
       // If model not supported and we haven't retried, fallback to gpt-6-luna
       if (statusCode == 400 && !isRetry && isOAuth && responseText.contains("model is not supported")) {
         LogUtils.w(TAG, "Model %s not supported, falling back to %s...", job.model, ChatGptAuthManager.MODEL_GPT_6_LUNA)
-        val fallbackJob = RequestJob(job.prompt, job.jpeg, job.isJson, ChatGptAuthManager.MODEL_GPT_6_LUNA)
+        val fallbackJob = RequestJob(job.prompt, job.jpeg, job.isJson, ChatGptAuthManager.MODEL_GPT_6_LUNA, job.keys)
         executeRequestWithRetry(fallbackJob, callback, isRetry = true)
         return
       }
@@ -248,9 +255,24 @@ internal class ChatGptRequestPerformer(
             .setFinishReason(DataFieldUtils.FINISH_REASON_STOP)
             .build()
 
+        if (manualKey != null) rotation.worked(service, manualKey)
         reportFinished(job) { callback.onResponse(geminiResponse) }
       } else {
         val failure = mapHttpError(statusCode, responseText)
+        if (manualKey != null && (statusCode == 429 || statusCode == 401)) {
+          if (statusCode == 429) {
+            rotation.limited(service, manualKey, ApiKeyRotation.waitMillis(responseText))
+          } else {
+            rotation.rejected(service, manualKey)
+          }
+          job.triedKeys += manualKey
+          val next = rotation.nextAvailable(service, job.keys, job.triedKeys)
+          if (next != null) {
+            LogUtils.i(TAG, "API key failed with HTTP %d, using the next one", statusCode)
+            executeRequestWithRetry(job, callback, isRetry, next)
+            return
+          }
+        }
         reportFinished(job) { callback.onFailure(failure) }
       }
     } catch (e: Exception) {
@@ -275,7 +297,7 @@ internal class ChatGptRequestPerformer(
     callbackExecutor.execute(action)
   }
 
-  private fun parseGeminiPostData(postData: JSONObject, model: String): RequestJob {
+  private fun parseGeminiPostData(postData: JSONObject, model: String, keys: List<String>): RequestJob {
     val parts = postData.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
     var prompt = ""
     var jpeg: ByteArray? = null
@@ -291,7 +313,7 @@ internal class ChatGptRequestPerformer(
     val isJson =
       postData.optJSONObject("generationConfig")?.optString("responseMimeType") ==
         "application/json"
-    return RequestJob(prompt, jpeg, isJson, model)
+    return RequestJob(prompt, jpeg, isJson, model, keys)
   }
 
   private fun isOAuthToken(token: String): Boolean = !token.startsWith("sk-")

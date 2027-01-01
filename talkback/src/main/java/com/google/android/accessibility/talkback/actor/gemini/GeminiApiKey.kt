@@ -31,21 +31,18 @@ object GeminiApiKey {
   /** Where to get a key. */
   const val GET_KEY_URL = "https://aistudio.google.com/apikey"
 
-  /** The key the user entered, or an empty string. */
-  fun userKey(prefs: SharedPreferences): String = prefs.getString(PREF_KEY, null)?.trim() ?: ""
+  /** The keys the user entered, in the order they are tried. */
+  fun userKeys(prefs: SharedPreferences): List<String> = ApiKeys.read(prefs, PREF_KEY)
 
-  /** Saves the [key], or removes the user's key when it is blank. */
-  fun setUserKey(prefs: SharedPreferences, key: String) {
-    val trimmed = key.trim()
-    if (trimmed.isEmpty()) {
-      prefs.edit().remove(PREF_KEY).apply()
-    } else {
-      prefs.edit().putString(PREF_KEY, trimmed).apply()
-    }
-  }
+  /** The first key the user entered, or an empty string. */
+  fun userKey(prefs: SharedPreferences): String = userKeys(prefs).firstOrNull().orEmpty()
 
-  /** The key to use: the user's, or else the [builtInKey], which may be empty. */
+  /** Saves the keys in [text], or removes the user's keys when it is blank. */
+  fun setUserKey(prefs: SharedPreferences, text: String) =
+    ApiKeys.write(prefs, PREF_KEY, ApiKeys.parse(text))
+
+  /** The keys to use, one per line: the user's, or else the [builtInKey], which may be empty. */
   @JvmStatic
   fun effectiveKey(prefs: SharedPreferences, builtInKey: String): String =
-    userKey(prefs).ifEmpty { builtInKey.trim() }
+    ApiKeys.join(userKeys(prefs)).ifEmpty { builtInKey.trim() }
 }

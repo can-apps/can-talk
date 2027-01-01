@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <!-- The keys of an AI service (Gemini, Groq or OpenAI) in Automatic descriptions settings. -->
+  <string name="api_keys_add">Añadir clave</string>
+  <string name="api_keys_item">Clave %1$d, termina en %2$s</string>
+  <string name="api_keys_item_with_state">%1$s. %2$s</string>
+  <string name="api_keys_state_in_use">En uso</string>
+  <string name="api_keys_state_limited">Llegó a su límite</string>
+  <string name="api_keys_state_rejected">Rechazada por el servicio</string>
+  <string name="api_keys_delete_title">¿Eliminar esta clave?</string>
+  <string name="api_keys_delete">Eliminar</string>
+  <string name="api_keys_deleted">Clave eliminada</string>
+  <string name="api_keys_several">Puedes guardar hasta %1$d claves y pegar varias a la vez, separadas por espacios o saltos de línea. Cuando una llega a su límite, CAN Talk usa la siguiente del mismo servicio. Las claves de una misma cuenta o proyecto pueden compartir el límite.</string>
+  <string name="api_keys_none_found">No se encontró ninguna clave en ese texto</string>
+  <string name="api_keys_already_saved">Esa clave ya estaba guardada</string>
+  <plurals name="api_keys_added">
+    <item quantity="one">%1$d clave guardada</item>
+    <item quantity="many">%1$d claves guardadas</item>
+    <item quantity="other">%1$d claves guardadas</item>
+  </plurals>
+  <plurals name="api_keys_summary">
+    <item quantity="one">%1$d clave guardada</item>
+    <item quantity="many">%1$d claves guardadas. Cuando una llega a su límite, se usa la siguiente</item>
+    <item quantity="other">%1$d claves guardadas. Cuando una llega a su límite, se usa la siguiente</item>
+  </plurals>
+</resources>

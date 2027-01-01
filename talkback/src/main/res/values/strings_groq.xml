@@ -17,13 +17,12 @@
     <item>groq</item>
     <item>device</item>
   </string-array>
-  <string name="title_pref_groq_api_key">Groq API key</string>
+  <string name="title_pref_groq_api_key">Groq API keys</string>
   <string name="groq_terms_link">Groq policies and terms</string>
   <string name="groq_description_consent">Groq describes selected images and screenshots using generative AI. Images, screen content and your questions are sent to Groq. Usage is subject to your account limits and pricing. Descriptions may contain mistakes. You can change the provider in Automatic descriptions settings.\n\nThe %1$s apply.</string>
   <string name="groq_api_key_set">Your Groq API key is saved</string>
   <string name="groq_api_key_not_set">Add your Groq API key to describe images and screens with Groq</string>
-  <string name="groq_api_key_hint">Paste your Groq API key</string>
-  <string name="groq_api_key_message">Get a key at console.groq.com/keys. When you select Groq, images, screenshots and questions are sent to Groq. Usage is subject to your account limits and pricing. Qwen 3.8 27B is a preview model and availability may change. Clear this field to remove the key.</string>
+  <string name="groq_api_key_message">Get a key at console.groq.com/keys. When you select Groq, images, screenshots and questions are sent to Groq. Usage is subject to your account limits and pricing. Qwen 3.8 27B is a preview model and availability may change.</string>
   <string name="groq_error_network">Could not connect to Groq. Check your Internet connection.</string>
   <string name="groq_error_timeout">Groq took too long to answer. Try again.</string>
   <string name="groq_error_api_key">Add or check your Groq API key in Automatic descriptions settings.</string>

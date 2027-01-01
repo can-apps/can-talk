@@ -103,8 +103,8 @@ public class GeminiRestEndpoint implements GeminiEndpoint {
   }
 
   /**
-   * Returns the API key, or an empty string when there is none. The key is read each time, so that
-   * a key entered in settings works at once.
+   * Returns the API keys, one per line, or an empty string when there is none. They are read each
+   * time, so that a key entered in settings works at once.
    */
   private String apiKey() {
     return GeminiApiKey.effectiveKey(prefs, builtInApiKey);

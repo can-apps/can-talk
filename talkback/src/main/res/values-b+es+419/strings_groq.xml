@@ -11,13 +11,12 @@
     <item>Groq — Qwen 3.8 27B (vista previa)</item>
     <item>Modelo en el dispositivo</item>
   </string-array>
-  <string name="title_pref_groq_api_key">Clave de API de Groq</string>
+  <string name="title_pref_groq_api_key">Claves de API de Groq</string>
   <string name="groq_terms_link">políticas y condiciones de Groq</string>
   <string name="groq_description_consent">Groq describe las imágenes y capturas seleccionadas mediante IA generativa. Las imágenes, el contenido de pantalla y tus preguntas se envían a Groq. El uso está sujeto a los límites y precios de tu cuenta. Las descripciones pueden contener errores. Puedes cambiar el proveedor en los ajustes de descripciones automáticas.\n\nSe aplican las %1$s.</string>
   <string name="groq_api_key_set">Tu clave de API de Groq está guardada</string>
   <string name="groq_api_key_not_set">Agrega tu clave de API de Groq para describir imágenes y pantallas con Groq</string>
-  <string name="groq_api_key_hint">Pega tu clave de API de Groq</string>
-  <string name="groq_api_key_message">Obtén una clave en console.groq.com/keys. Al seleccionar Groq, las imágenes, capturas y preguntas se envían a Groq. El uso está sujeto a los límites y precios de tu cuenta. Qwen 3.8 27B es un modelo en vista previa y su disponibilidad puede cambiar. Vacía este campo para eliminar la clave.</string>
+  <string name="groq_api_key_message">Obtén una clave en console.groq.com/keys. Al seleccionar Groq, las imágenes, capturas y preguntas se envían a Groq. El uso está sujeto a los límites y precios de tu cuenta. Qwen 3.8 27B es un modelo en vista previa y su disponibilidad puede cambiar.</string>
   <string name="groq_error_network">No se pudo conectar con Groq. Revisa tu conexión a Internet.</string>
   <string name="groq_error_timeout">Groq tardó demasiado en responder. Inténtalo de nuevo.</string>
   <string name="groq_error_api_key">Agrega o revisa tu clave de API de Groq en los ajustes de descripciones automáticas.</string>

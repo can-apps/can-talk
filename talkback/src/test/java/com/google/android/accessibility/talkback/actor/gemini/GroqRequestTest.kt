@@ -386,4 +386,63 @@ class GroqRequestTest {
       assertFalse(String(request.body).contains("google-secret"))
     }
   }
+
+  private fun authorization() = queue.requests.map { it.headers["Authorization"] }
+
+  @Test fun aKeyAtItsLimitIsReplacedAtOnceAndTheWorkingOneIsUsedNext() {
+    selectGroq()
+    GroqSettings.setUserKey(prefs, "a\nb")
+    performer.performRequest(googleUrl, "", source, callback)
+    queue.requests.single().deliverError(rateError("25"))
+    assertEquals(listOf("Bearer a", "Bearer b"), authorization())
+    assertNull(callback.failure)
+    @Suppress("UNCHECKED_CAST")
+    val second = queue.requests.last() as Request<JSONObject>
+    ExecutorDelivery(Handler(Looper.getMainLooper())).postResponse(second, Response.success(
+      JSONObject("""{"choices":[{"finish_reason":"stop","message":{"content":"Done"}}]}"""), null))
+    tick(0)
+    assertEquals("Done", callback.response!!.text())
+    tick(60000) // The first key is available again, but the one that works is kept.
+    performer.performRequest(googleUrl, "", source, Callback())
+    assertEquals("Bearer b", authorization().last())
+  }
+
+  @Test fun withEveryKeyAtItsLimitTheShortestWaitIsReported() {
+    selectGroq()
+    GroqSettings.setUserKey(prefs, "a b")
+    performer.performRequest(googleUrl, "", source, callback)
+    queue.requests.last().deliverError(rateError("25"))
+    queue.requests.last().deliverError(rateError("40"))
+    tick(0)
+    assertEquals(2, queue.requests.size)
+    assertEquals(25000L, callback.failure!!.groqLimit!!.retryAfterMillis)
+  }
+
+  @Test fun afterAShortWaitTheKeyThatIsFreeFirstIsRetried() {
+    selectGroq()
+    GroqSettings.setUserKey(prefs, "a b")
+    performer.performRequest(googleUrl, "", source, callback)
+    queue.requests.last().deliverError(rateError("3"))
+    queue.requests.last().deliverError(rateError("10"))
+    tick(3000)
+    assertEquals(listOf("Bearer a", "Bearer b", "Bearer a"), authorization())
+  }
+
+  @Test fun geminiUsesItsNextKeyForLimitsAndRejectedKeysOnly() {
+    performer.performRequest(googleUrl, "a\nb\nc", source, callback)
+    queue.requests.last().deliverError(rateError())
+    queue.requests.last().deliverError(ClientError(NetworkResponse(403, ByteArray(0), false, 0, emptyList())))
+    assertEquals(listOf("a", "b", "c"), queue.requests.map { it.headers["x-goog-api-key"] })
+    queue.requests.last().deliverError(TimeoutError())
+    assertEquals(3, queue.requests.size)
+    assertEquals(GeminiFailure.Kind.TIMEOUT, callback.failure!!.kind)
+  }
+
+  @Test fun aLimitIsReportedRatherThanAnotherKeyBeingRejected() {
+    performer.performRequest(googleUrl, "a\nb", source, callback)
+    queue.requests.last().deliverError(rateError())
+    queue.requests.last().deliverError(ClientError(NetworkResponse(401, ByteArray(0), false, 0, emptyList())))
+    assertEquals(GeminiFailure.Kind.QUOTA, callback.failure!!.kind)
+    assertFalse(performer.hasPendingTransaction())
+  }
 }

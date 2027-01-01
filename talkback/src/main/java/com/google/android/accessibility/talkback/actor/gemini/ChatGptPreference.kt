@@ -39,6 +39,7 @@ object ChatGptPreference {
 
   const val PREF_KEY_ACCOUNT = "pref_chatgpt_account"
   const val PREF_KEY_PROVIDER = "pref_ai_provider"
+  private const val GET_KEY_URL = "https://platform.openai.com/api-keys"
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -246,11 +247,20 @@ object ChatGptPreference {
       .setPositiveButton(R.string.chatgpt_btn_change_model) { _, _ ->
         showModelSelectionDialog(fragment, preference)
       }
-      .setNeutralButton(R.string.chatgpt_btn_disconnect) { _, _ ->
-        ChatGptAuthManager.disconnect(context)
-        updateAccountSummary(preference)
-      }
       .setNegativeButton(R.string.chatgpt_btn_close, null)
+      .apply {
+        // With manual keys there is no account to sign out of: the keys are managed instead.
+        if (ChatGptAuthManager.getManualApiKeys(prefs).isNotEmpty()) {
+          setNeutralButton(R.string.chatgpt_btn_manual_key) { _, _ ->
+            showManualApiKeyDialog(fragment, preference)
+          }
+        } else {
+          setNeutralButton(R.string.chatgpt_btn_disconnect) { _, _ ->
+            ChatGptAuthManager.disconnect(context)
+            updateAccountSummary(preference)
+          }
+        }
+      }
       .show()
   }
 
@@ -288,33 +298,15 @@ object ChatGptPreference {
   private fun showManualApiKeyDialog(fragment: PreferenceFragmentCompat, preference: Preference) {
     val context = fragment.requireContext()
     val prefs = SharedPreferencesUtils.getSharedPreferences(context)
-
-    val field =
-      KeyboardSafeEditText(context).apply {
-        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-        isSingleLine = true
-        setHint(R.string.chatgpt_manual_key_hint)
-        setText(ChatGptAuthManager.getManualApiKey(prefs))
-      }
-
-    val padding = (24 * context.resources.displayMetrics.density).toInt()
-    val container =
-      FrameLayout(context).apply {
-        setPadding(padding, 0, padding, 0)
-        addView(field)
-      }
-
-    AlertDialog.Builder(context)
-      .setTitle(R.string.chatgpt_manual_key_dialog_title)
-      .setMessage(R.string.chatgpt_manual_key_dialog_message)
-      .setView(container)
-      .setPositiveButton(R.string.gemini_api_key_save) { _, _ ->
-        ChatGptAuthManager.setManualApiKey(prefs, field.text?.toString().orEmpty())
-        updateAccountSummary(preference)
-        ChatGptAuthManager.setAiProvider(prefs, ChatGptAuthManager.PROVIDER_CHATGPT)
-        refreshUi(fragment)
-      }
-      .setNegativeButton(android.R.string.cancel, null)
-      .show()
+    ApiKeysDialog(
+      context,
+      ChatGptAuthManager.PROVIDER_CHATGPT,
+      R.string.chatgpt_manual_key_dialog_title,
+      R.string.chatgpt_manual_key_dialog_message,
+      GET_KEY_URL,
+      read = { ChatGptAuthManager.getManualApiKeys(prefs) },
+      write = { ChatGptAuthManager.setManualApiKey(prefs, ApiKeys.join(it)) },
+      changed = { refreshUi(fragment) },
+    ).show()
   }
 }

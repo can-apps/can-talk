@@ -17,13 +17,14 @@ object GroqSettings {
   fun isSelected(prefs: SharedPreferences): Boolean =
     prefs.getString(OnDeviceAiSettings.PREF_PROVIDER, OnDeviceAiSettings.PROVIDER_CLOUD) == PROVIDER
 
+  /** The keys the user entered, in the order they are tried. */
   @JvmStatic
-  fun userKey(prefs: SharedPreferences): String = prefs.getString(PREF_KEY, null)?.trim().orEmpty()
+  fun userKeys(prefs: SharedPreferences): List<String> = ApiKeys.read(prefs, PREF_KEY)
 
-  fun setUserKey(prefs: SharedPreferences, key: String) {
-    val editor = prefs.edit()
-    val trimmed = key.trim()
-    if (trimmed.isEmpty()) editor.remove(PREF_KEY) else editor.putString(PREF_KEY, trimmed)
-    editor.apply()
-  }
+  /** The first key the user entered, or an empty string. */
+  @JvmStatic
+  fun userKey(prefs: SharedPreferences): String = userKeys(prefs).firstOrNull().orEmpty()
+
+  fun setUserKey(prefs: SharedPreferences, text: String) =
+    ApiKeys.write(prefs, PREF_KEY, ApiKeys.parse(text))
 }

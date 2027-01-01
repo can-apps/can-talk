@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+  <!-- The keys of an AI service (Gemini, Groq or OpenAI) in Automatic descriptions settings. -->
+  <string name="api_keys_add" tools:ignore="MissingTranslation">Add key</string>
+  <string name="api_keys_item" tools:ignore="MissingTranslation">Key %1$d, ends in %2$s</string>
+  <string name="api_keys_item_with_state" tools:ignore="MissingTranslation">%1$s. %2$s</string>
+  <string name="api_keys_state_in_use" tools:ignore="MissingTranslation">In use</string>
+  <string name="api_keys_state_limited" tools:ignore="MissingTranslation">Reached its limit</string>
+  <string name="api_keys_state_rejected" tools:ignore="MissingTranslation">Rejected by the service</string>
+  <string name="api_keys_delete_title" tools:ignore="MissingTranslation">Delete this key?</string>
+  <string name="api_keys_delete" tools:ignore="MissingTranslation">Delete</string>
+  <string name="api_keys_deleted" tools:ignore="MissingTranslation">Key deleted</string>
+  <string name="api_keys_several" tools:ignore="MissingTranslation">You can save up to %1$d keys, and paste several at once separated by spaces or line breaks. When one reaches its limit, CAN Talk uses the next key of the same service. Keys from the same account or project may share their limit.</string>
+  <string name="api_keys_none_found" tools:ignore="MissingTranslation">No key was found in that text</string>
+  <string name="api_keys_already_saved" tools:ignore="MissingTranslation">That key was already saved</string>
+  <plurals name="api_keys_added" tools:ignore="MissingTranslation">
+    <item quantity="one">%1$d key saved</item>
+    <item quantity="other">%1$d keys saved</item>
+  </plurals>
+  <plurals name="api_keys_summary" tools:ignore="MissingTranslation">
+    <item quantity="one">%1$d key saved</item>
+    <item quantity="other">%1$d keys saved. When one reaches its limit, the next one is used</item>
+  </plurals>
+</resources>

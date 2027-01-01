@@ -33,8 +33,12 @@ import com.android.volley.toolbox.Volley;
 import com.google.android.accessibility.talkback.actor.gemini.DataFieldUtils.GeminiResponse;
 import com.google.android.libraries.accessibility.utils.log.LogUtils;
 import com.google.android.accessibility.utils.SharedPreferencesUtils;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -63,17 +67,24 @@ public class GeminiRestRequestPerformer {
   private long requestGeneration;
   private final Handler mainHandler = new Handler(Looper.getMainLooper());
   private Runnable pendingRetry;
-  private GroqRateLimit lastGroqLimit;
-  private long groqAllowedAt;
-  private String rateLimitKey = "";
+  private final ApiKeyRotation rotation;
 
   public GeminiRestRequestPerformer(Context context) {
-    this(Volley.newRequestQueue(context), SharedPreferencesUtils.getSharedPreferences(context));
+    this(
+        Volley.newRequestQueue(context),
+        SharedPreferencesUtils.getSharedPreferences(context),
+        ApiKeyRotation.SHARED);
   }
 
   GeminiRestRequestPerformer(RequestQueue requestQueue, SharedPreferences prefs) {
+    this(requestQueue, prefs, new ApiKeyRotation());
+  }
+
+  private GeminiRestRequestPerformer(
+      RequestQueue requestQueue, SharedPreferences prefs, ApiKeyRotation rotation) {
     this.requestQueue = requestQueue;
     this.prefs = prefs;
+    this.rotation = rotation;
   }
 
   /** A missing Groq or ChatGPT key/session is reported by the transport with instructions for that provider. */
@@ -91,18 +102,20 @@ public class GeminiRestRequestPerformer {
   /**
    * Performs an HTTP POST request to the given URL with the specified message body. The API key, if
    * not empty, goes in a header rather than the URL, because Volley and the system log URLs.
+   *
+   * @param apiKeys the Gemini keys, one per line. When a key reaches its limit or is rejected, the
+   *     next one is used. Groq takes its own keys from the settings.
    */
   public void performRequest(
       String url,
-      String apiKey,
+      String apiKeys,
       JSONObject postData,
       GeminiRestResponseCallback unloggedCallback) {
     cancelExistingRequestIfNeeded();
     final long generation = ++requestGeneration;
     GeminiRestResponseCallback callback = loggingFailures(unloggedCallback);
     boolean groq = GroqSettings.isSelected(prefs);
-    String requestKey = groq ? GroqSettings.userKey(prefs) : apiKey;
-    if (groq && !requestKey.equals(rateLimitKey)) clearGroqRateLimit();
+    List<String> keys = groq ? GroqSettings.userKeys(prefs) : ApiKeys.parse(apiKeys);
     JSONObject requestBody;
     try {
       requestBody = groq ? GroqProtocol.request(postData) : postData;
@@ -110,19 +123,21 @@ public class GeminiRestRequestPerformer {
       callback.onFailure(GeminiFailure.other("Could not prepare the image request").forGroq());
       return;
     }
-    if (groq && TextUtils.isEmpty(requestKey)) {
+    if (groq && keys.isEmpty()) {
       callback.onFailure(GeminiFailure.fromResponse(401, null).forGroq());
       return;
     }
     CloudRequest request = new CloudRequest(
-        generation, groq, groq ? GroqSettings.URL : url, requestKey, requestBody, callback);
+        generation, groq, groq ? GroqSettings.URL : url, keys, requestBody, callback);
     pendingCallback = callback;
-    long remainingWait = groqAllowedAt - SystemClock.elapsedRealtime();
-    if (groq && requestKey.equals(rateLimitKey) && lastGroqLimit != null && remainingWait > 0) {
+    // Only when every Groq key has reached its limit.
+    GroqRateLimit limit = groq ? rotation.groqLimit(request.service, request.key) : null;
+    if (limit != null) {
+      long remainingWait = rotation.remainingMillis(request.service, request.key);
       // Deliver asynchronously: the caller starts progress after performRequest returns.
       pendingRetry = () -> {
         pendingRetry = null;
-        request.fail(GeminiFailure.groqRateLimit(lastGroqLimit.withWait(remainingWait)));
+        request.fail(GeminiFailure.groqRateLimit(limit.withWait(remainingWait)));
       };
       mainHandler.post(pendingRetry);
     } else {
@@ -134,18 +149,27 @@ public class GeminiRestRequestPerformer {
     private final long generation;
     private final boolean groq;
     private final String url;
-    private final String key;
+    private final String service;
+    private final List<String> keys;
+    /** The keys this request was sent with. */
+    private final Set<String> tried = new HashSet<>();
+    private String key;
+    /** A key at its limit is more useful to report than another key being rejected. */
+    private GeminiFailure limitFailure;
     private final JSONObject body;
     private final GeminiRestResponseCallback callback;
     private final long startedAt = SystemClock.elapsedRealtime();
     private int retries;
 
-    CloudRequest(long generation, boolean groq, String url, String key, JSONObject body,
+    CloudRequest(long generation, boolean groq, String url, List<String> keys, JSONObject body,
         GeminiRestResponseCallback callback) {
       this.generation = generation;
       this.groq = groq;
       this.url = url;
-      this.key = key;
+      this.keys = keys;
+      service = groq ? GroqSettings.PROVIDER : ApiKeyRotation.GEMINI;
+      String chosen = rotation.choose(service, keys);
+      key = chosen == null ? "" : chosen;
       this.body = body;
       this.callback = callback;
     }
@@ -158,6 +182,7 @@ public class GeminiRestRequestPerformer {
         fail(groq ? failure.forGroq() : failure);
         return;
       }
+      final String requestKey = key;
       JsonObjectRequest stringRequest = new JsonObjectRequest(
             Request.Method.POST,
             url,
@@ -168,9 +193,7 @@ public class GeminiRestRequestPerformer {
               }
               pendingRequest = null;
               pendingCallback = null;
-              if (groq) {
-                clearGroqRateLimit();
-              }
+              rotation.worked(service, requestKey);
               try {
                 GeminiResponse result = groq
                     ? GroqProtocol.response(response)
@@ -191,12 +214,12 @@ public class GeminiRestRequestPerformer {
             this::onError) {
           @Override
           public Map<String, String> getHeaders() throws AuthFailureError {
-            if (TextUtils.isEmpty(key)) {
+            if (TextUtils.isEmpty(requestKey)) {
               return super.getHeaders();
             }
             Map<String, String> headers = new HashMap<>(super.getHeaders());
             headers.put(groq ? "Authorization" : API_KEY_HEADER,
-                groq ? "Bearer " + key : key);
+                groq ? "Bearer " + requestKey : requestKey);
             return headers;
           }
         };
@@ -216,37 +239,77 @@ public class GeminiRestRequestPerformer {
       GeminiFailure failure = groq
           ? GeminiFailure.fromGroqVolleyError(error) : GeminiFailure.fromVolleyError(error);
       GroqRateLimit limit = failure.getGroqLimit();
-      if (groq && limit != null && !limit.getRequestTooLarge()) {
-        // Use a bounded exponential backoff only when Groq supplies no useful wait.
-        // An explicit server wait is never shortened to fit our retry policy.
-        long wait = limit.getRetryAfterMillis() != null
-            ? limit.getRetryAfterMillis() : 2_000L << retries;
-        lastGroqLimit = limit;
-        rateLimitKey = key;
-        groqAllowedAt = SystemClock.elapsedRealtime() + wait;
-        long remainingTime = TIMEOUT_MS - (SystemClock.elapsedRealtime() - startedAt);
-        if (retries < MAX_GROQ_RATE_RETRIES && limit.getWindow() != GroqRateLimit.Window.DAILY
-            && limit.getWindow() != GroqRateLimit.Window.ACCOUNT
-            && wait <= MAX_GROQ_RETRY_WAIT_MS && remainingTime > wait + 1_000) {
-          retries++;
-          // A 429 rejected the request. Retry at most twice, within the original
-          // 30-second budget; never retry an accepted request that timed out.
-          Log.i("GroqRateLimit", "Retry " + retries + " in " + wait + " ms: " + limit);
-          pendingRetry = () -> {
-            pendingRetry = null;
-            if (generation != requestGeneration) return;
-            if (!GroqSettings.isSelected(prefs) || !key.equals(GroqSettings.userKey(prefs))) {
-              clearGroqRateLimit();
-              cancelExistingRequestIfNeeded();
-              return;
-            }
-            send();
-          };
-          mainHandler.postDelayed(pendingRetry, wait);
+      boolean tooLarge = limit != null && limit.getRequestTooLarge();
+      boolean atLimit = failure.getKind() == GeminiFailure.Kind.QUOTA && !tooLarge;
+      boolean rejected = failure.getKind() == GeminiFailure.Kind.API_KEY && keys.size() > 1;
+      if (atLimit) {
+        rotation.limited(service, key, groq ? groqWait(limit) : geminiWait(error), limit);
+        limitFailure = failure;
+      } else if (rejected) {
+        rotation.rejected(service, key);
+      }
+      if (atLimit || rejected) {
+        tried.add(key);
+        String next = rotation.nextAvailable(service, keys, tried);
+        if (next != null) {
+          Log.i(TAG, "API key " + (atLimit ? "at its limit" : "rejected") + ", using the next one");
+          key = next;
+          send();
           return;
         }
+        if (groq && limitFailure != null && retryGroqAfterWait()) return;
+        if (limitFailure != null) failure = limitFailure;
       }
       fail(failure);
+    }
+
+    private long groqWait(GroqRateLimit limit) {
+      // An explicit server wait is never shortened to fit our retry policy.
+      if (limit.getRetryAfterMillis() != null) return limit.getRetryAfterMillis();
+      boolean longLimit = limit.getWindow() == GroqRateLimit.Window.DAILY
+          || limit.getWindow() == GroqRateLimit.Window.ACCOUNT;
+      if (longLimit && keys.size() > 1) return ApiKeyRotation.LONG_WAIT_MS;
+      // Use a bounded exponential backoff only when Groq supplies no useful wait.
+      return 2_000L << retries;
+    }
+
+    private long geminiWait(VolleyError error) {
+      byte[] data = error.networkResponse == null ? null : error.networkResponse.data;
+      return ApiKeyRotation.waitMillis(
+          data == null ? null : new String(data, StandardCharsets.UTF_8));
+    }
+
+    /** Schedules one more attempt with the Groq key whose limit ends first, if that is soon. */
+    private boolean retryGroqAfterWait() {
+      String soonest = rotation.choose(service, keys);
+      GroqRateLimit limit = rotation.groqLimit(service, soonest);
+      if (limit == null) return false;
+      long wait = rotation.remainingMillis(service, soonest);
+      if (!soonest.equals(key)) {
+        limitFailure = GeminiFailure.groqRateLimit(limit.withWait(wait));
+      }
+      long remainingTime = TIMEOUT_MS - (SystemClock.elapsedRealtime() - startedAt);
+      if (retries >= MAX_GROQ_RATE_RETRIES || limit.getWindow() == GroqRateLimit.Window.DAILY
+          || limit.getWindow() == GroqRateLimit.Window.ACCOUNT
+          || wait > MAX_GROQ_RETRY_WAIT_MS || remainingTime <= wait + 1_000) {
+        return false;
+      }
+      retries++;
+      // A 429 rejected the request. Retry at most twice, within the original
+      // 30-second budget; never retry an accepted request that timed out.
+      Log.i("GroqRateLimit", "Retry " + retries + " in " + wait + " ms: " + limit);
+      pendingRetry = () -> {
+        pendingRetry = null;
+        if (generation != requestGeneration) return;
+        if (!GroqSettings.isSelected(prefs) || !GroqSettings.userKeys(prefs).contains(soonest)) {
+          cancelExistingRequestIfNeeded();
+          return;
+        }
+        key = soonest;
+        send();
+      };
+      mainHandler.postDelayed(pendingRetry, wait);
+      return true;
     }
 
     private void fail(GeminiFailure failure) {
@@ -255,12 +318,6 @@ public class GeminiRestRequestPerformer {
       pendingCallback = null;
       callback.onFailure(failure);
     }
-  }
-
-  private void clearGroqRateLimit() {
-    lastGroqLimit = null;
-    groqAllowedAt = 0;
-    rateLimitKey = "";
   }
 
   /**

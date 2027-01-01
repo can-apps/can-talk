@@ -140,8 +140,8 @@ object ChatGptAuthManager {
 
   @JvmStatic
   fun isReady(prefs: SharedPreferences): Boolean {
-    val manualKey = prefs.getString(PREF_CHATGPT_MANUAL_API_KEY, null)?.trim()
-    if (!manualKey.isNullOrEmpty()) {
+    val manualKey = getManualApiKey(prefs)
+    if (manualKey.isNotEmpty()) {
       return true
     }
     val accessToken = prefs.getString(PREF_CHATGPT_ACCESS_TOKEN, null)
@@ -156,7 +156,7 @@ object ChatGptAuthManager {
       prefs.getString(PREF_CHATGPT_MODEL, DEFAULT_MODEL)?.trim().takeUnless { it.isNullOrEmpty() }
         ?: DEFAULT_MODEL
     // If the saved model was the deprecated gpt-4o or gpt-4o-mini on an OAuth session, migrate to default
-    val hasManualKey = prefs.getString(PREF_CHATGPT_MANUAL_API_KEY, null)?.trim()?.isNotEmpty() == true
+    val hasManualKey = getManualApiKey(prefs).isNotEmpty()
     if (!hasManualKey && (model == MODEL_GPT_4O || model == MODEL_GPT_4O_MINI)) {
       return DEFAULT_MODEL
     }
@@ -172,30 +172,30 @@ object ChatGptAuthManager {
   /** Returns the logged-in email or description. */
   @JvmStatic
   fun getUserEmail(prefs: SharedPreferences): String {
-    val manualKey = prefs.getString(PREF_CHATGPT_MANUAL_API_KEY, null)?.trim()
-    if (!manualKey.isNullOrEmpty()) {
+    val manualKey = getManualApiKey(prefs)
+    if (manualKey.isNotEmpty()) {
       return "Clave API manual (${manualKey.take(7)}...)"
     }
     return prefs.getString(PREF_CHATGPT_USER_EMAIL, "")?.trim() ?: ""
   }
 
-  /** Sets a manual API key (e.g. sk-...) or clears it if blank. */
+  /** Saves the manual API keys (sk-...) in [text], or removes them if it is blank. */
   @JvmStatic
-  fun setManualApiKey(prefs: SharedPreferences, key: String) {
-    val trimmed = key.trim()
-    if (trimmed.isEmpty()) {
-      prefs.edit().remove(PREF_CHATGPT_MANUAL_API_KEY).apply()
-    } else {
-      prefs.edit().putString(PREF_CHATGPT_MANUAL_API_KEY, trimmed).apply()
-      setAiProvider(prefs, PROVIDER_CHATGPT)
-    }
+  fun setManualApiKey(prefs: SharedPreferences, text: String) {
+    val keys = ApiKeys.parse(text)
+    ApiKeys.write(prefs, PREF_CHATGPT_MANUAL_API_KEY, keys)
+    if (keys.isNotEmpty()) setAiProvider(prefs, PROVIDER_CHATGPT)
   }
 
-  /** Returns the manual API key if present. */
+  /** The manual API keys, in the order they are tried. */
   @JvmStatic
-  fun getManualApiKey(prefs: SharedPreferences): String {
-    return prefs.getString(PREF_CHATGPT_MANUAL_API_KEY, null)?.trim() ?: ""
-  }
+  fun getManualApiKeys(prefs: SharedPreferences): List<String> =
+    ApiKeys.read(prefs, PREF_CHATGPT_MANUAL_API_KEY)
+
+  /** The first manual API key, or an empty string. */
+  @JvmStatic
+  fun getManualApiKey(prefs: SharedPreferences): String =
+    getManualApiKeys(prefs).firstOrNull().orEmpty()
 
   /**
    * Starts the "Sign in with ChatGPT" OAuth PKCE authorization flow.
@@ -616,8 +616,8 @@ object ChatGptAuthManager {
    */
   @JvmStatic
   fun getValidAccessToken(prefs: SharedPreferences): String? {
-    val manualKey = prefs.getString(PREF_CHATGPT_MANUAL_API_KEY, null)?.trim()
-    if (!manualKey.isNullOrEmpty()) {
+    val manualKey = getManualApiKey(prefs)
+    if (manualKey.isNotEmpty()) {
       return manualKey
     }
     return prefs.getString(PREF_CHATGPT_ACCESS_TOKEN, null)
@@ -630,8 +630,8 @@ object ChatGptAuthManager {
   @JvmStatic
   fun getValidAccessToken(context: Context): String? {
     val prefs = SharedPreferencesUtils.getSharedPreferences(context)
-    val manualKey = prefs.getString(PREF_CHATGPT_MANUAL_API_KEY, null)?.trim()
-    if (!manualKey.isNullOrEmpty()) {
+    val manualKey = getManualApiKey(prefs)
+    if (manualKey.isNotEmpty()) {
       return manualKey
     }
 
