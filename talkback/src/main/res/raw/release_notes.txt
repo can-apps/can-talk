@@ -1,4 +1,11 @@
-CAN Talk 1.0.15
+CAN Talk 1.0.16
+
+Correcciones
+
+- Teclado braille: el deslizamiento para escribir un espacio ahora se reconoce aunque sea corto o un poco inclinado, para que las palabras no queden juntas. También responden mejor los demás deslizamientos con un dedo, como el de borrar.
+- Chats de WhatsApp y otras listas: se corrigen saltos del foco a un elemento anterior al avanzar deslizando mientras la lista se desplaza.
+
+También en esta entrega: novedades de la versión 1.0.15
 
 Novedades
 
