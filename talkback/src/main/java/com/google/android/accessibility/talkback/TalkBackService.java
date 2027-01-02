@@ -181,6 +181,7 @@ import com.google.android.accessibility.talkback.focusmanagement.AccessibilityFo
 import com.google.android.accessibility.talkback.focusmanagement.FocusProcessorForLogicalNavigation;
 import com.google.android.accessibility.talkback.focusmanagement.FocusProcessorForScreenStateChange;
 import com.google.android.accessibility.talkback.focusmanagement.ScreenFocusRestorer;
+import com.google.android.accessibility.talkback.focusmanagement.VoiceMessageFocus;
 import com.google.android.accessibility.talkback.focusmanagement.TraversalTreeCache;
 import com.google.android.accessibility.talkback.focusmanagement.interpreter.ScreenStateMonitor;
 import com.google.android.accessibility.talkback.focusmanagement.interpreter.TouchExplorationInterpreter;
@@ -2893,7 +2894,16 @@ public class TalkBackService extends AccessibilityServiceCompat
           new ScreenFocusRestorer(
               this, prefs, pipeline.getFeedbackReturner(), pipeline.getActorState().getFocusHistory());
       userInterface.registerListener(screenFocusRestorer);
-      focuser.setBeforeActivationListener(screenFocusRestorer::rememberBeforeActivation);
+      VoiceMessageFocus voiceMessageFocus =
+          new VoiceMessageFocus(this, pipeline.getFeedbackReturner());
+      addEventListener(voiceMessageFocus);
+      focuser.setBeforeActivationListener(
+          node -> {
+            if (screenFocusRestorer != null) {
+              screenFocusRestorer.rememberBeforeActivation(node);
+            }
+            voiceMessageFocus.onActivating(node);
+          });
     }
     focuser.setFocusSetListener(
         (node, info, eventId, actionTime) -> {
