@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_not_opened">can-talk no pudo abrir su configuración. Inténtalo de nuevo.</string>
+    <string name="settings_not_opened_xiaomi">Tu teléfono no dejó que can-talk abriera su configuración, porque le falta un permiso. Para dárselo: 1, abre los ajustes del teléfono. 2, entra en Aplicaciones y busca can-talk. 3, entra en Otros permisos. 4, activa Abrir nuevas ventanas mientras se ejecuta en segundo plano, o un nombre parecido. 5, vuelve a probar desde el menú de can-talk.</string>
+    <string name="settings_not_opened_see_notification">También tienes estos pasos en una notificación de can-talk. Al tocarla, vas directo al paso 3.</string>
+    <string name="settings_not_opened_notification_title">can-talk necesita un permiso para abrir su configuración</string>
+    <string name="settings_not_opened_notification_text">Toca aquí para abrir la ficha de can-talk. Entra en Otros permisos y activa Abrir nuevas ventanas mientras se ejecuta en segundo plano, o un nombre parecido. Después, vuelve a probar desde el menú de can-talk.</string>
+</resources>

@@ -52,6 +52,8 @@ import com.google.android.accessibility.utils.SharedPreferencesUtils;
 import com.google.android.accessibility.utils.output.FeedbackItem;
 import com.google.android.accessibility.utils.output.SpeechController.SpeakOptions;
 import com.google.android.libraries.accessibility.utils.log.LogUtils;
+import kotlin.Unit;
+import org.checkerframework.checker.nullness.qual.Nullable;
 
 /** Class for processing the clicks on menu items */
 public class ContextMenuItemClickProcessor {
@@ -62,6 +64,7 @@ public class ContextMenuItemClickProcessor {
   private final Pipeline.FeedbackReturner pipeline;
   private final SharedPreferences prefs;
   private final TalkBackAnalytics analytics;
+  private @Nullable SettingsScreenOpener settingsOpener;
 
   public ContextMenuItemClickProcessor(
       TalkBackService service, Pipeline.FeedbackReturner pipeline, TalkBackAnalytics analytics) {
@@ -150,7 +153,7 @@ public class ContextMenuItemClickProcessor {
     } else if (itemId == R.id.verbosity) {
       Intent intent = createSettingsIntent();
       intent.putExtra(FRAGMENT_NAME, VerbosityPrefFragment.class.getName());
-      service.startActivity(intent);
+      openSettings(intent);
     } else if (itemId == R.id.audio_ducking) {
       switchValueAndEcho(
           R.string.audio_focus_state,
@@ -168,11 +171,11 @@ public class ContextMenuItemClickProcessor {
           R.bool.pref_vibration_default);
     } else if (itemId == R.id.talkback_settings) {
       final Intent settingsIntent = createSettingsIntent();
-      service.startActivity(settingsIntent);
+      openSettings(settingsIntent);
     } else if (itemId == R.id.tts_settings) {
       Intent intent = createSettingsIntent();
       intent.putExtra(FRAGMENT_NAME, TextToSpeechSettingsFragment.class.getName());
-      service.startActivity(intent);
+      openSettings(intent);
     } else if (itemId == R.id.enable_dimming) {
       pipeline.returnFeedback(eventId, Feedback.dimScreen(DIM));
     } else if (itemId == R.id.disable_dimming) {
@@ -202,6 +205,27 @@ public class ContextMenuItemClickProcessor {
     }
 
     return true;
+  }
+
+  private void openSettings(Intent intent) {
+    if (settingsOpener == null) {
+      settingsOpener =
+          new SettingsScreenOpener(
+              service.getApplication(),
+              settings -> {
+                service.startActivity(settings);
+                return Unit.INSTANCE;
+              },
+              message -> {
+                String text =
+                    message == R.string.settings_not_opened_xiaomi
+                        ? BackgroundWindowsHelp.show(service)
+                        : service.getString(message);
+                pipeline.returnFeedback(EVENT_ID_UNTRACKED, Feedback.speech(text));
+                return Unit.INSTANCE;
+              });
+    }
+    settingsOpener.open(intent);
   }
 
   private void onManuallyChangeSetting(@StringRes int key) {

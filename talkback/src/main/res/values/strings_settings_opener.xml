@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Spoken when a menu item could not open the settings of CAN Talk. [CHAR LIMIT=NONE] -->
+    <string name="settings_not_opened">CAN Talk could not open its settings. Try again.</string>
+    <!-- Spoken instead on Xiaomi phones, which need a permission for it. [CHAR LIMIT=NONE] -->
+    <string name="settings_not_opened_xiaomi">Your phone did not let CAN Talk open its settings, because a permission is missing. To allow it: 1, open the phone\'s settings. 2, go to Apps and find CAN Talk. 3, go to Other permissions. 4, turn on Open new windows while running in the background, or a similar name. 5, try again from the CAN Talk menu.</string>
+    <!-- Spoken after the steps, when they are in a notification too. [CHAR LIMIT=NONE] -->
+    <string name="settings_not_opened_see_notification">These steps are also in a CAN Talk notification. Tap it to go straight to step 3.</string>
+    <!-- Title of the notification with the steps. [CHAR LIMIT=NONE] -->
+    <string name="settings_not_opened_notification_title">CAN Talk needs a permission to open its settings</string>
+    <!-- Text of the notification. Tapping it opens the app info page of CAN Talk. [CHAR LIMIT=NONE] -->
+    <string name="settings_not_opened_notification_text">Tap here to open the page of CAN Talk. Go to Other permissions and turn on Open new windows while running in the background, or a similar name. Then try again from the CAN Talk menu.</string>
+</resources>

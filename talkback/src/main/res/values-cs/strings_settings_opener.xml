@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_not_opened">CAN Talk nemohl otevřít svá nastavení. Zkuste to znovu.</string>
+    <string name="settings_not_opened_xiaomi">Telefon nedovolil aplikaci CAN Talk otevřít její nastavení, protože jí chybí oprávnění. Jak ho udělit: 1, otevřete nastavení telefonu. 2, v části Aplikace najděte CAN Talk. 3, otevřete Další oprávnění. 4, povolte otevírání nových oken při běhu na pozadí, název se může mírně lišit. 5, zkuste to znovu z nabídky CAN Talk.</string>
+    <string name="settings_not_opened_see_notification">Tyto kroky najdete také v oznámení aplikace CAN Talk. Klepnutím na něj přejdete rovnou ke kroku 3.</string>
+    <string name="settings_not_opened_notification_title">CAN Talk potřebuje oprávnění k otevření svých nastavení</string>
+    <string name="settings_not_opened_notification_text">Klepnutím otevřete stránku aplikace CAN Talk. Přejděte na Další oprávnění a povolte otevírání nových oken při běhu na pozadí, název se může mírně lišit. Potom to zkuste znovu z nabídky CAN Talk.</string>
+</resources>
