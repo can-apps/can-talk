@@ -97,6 +97,20 @@ class MultitouchHandler {
   private static final int SWIPE_MIN_DISTANCE_MM = 9;
 
   /**
+   * Limits for a swipe made by the only finger of the whole gesture, such as the one that types a
+   * space. Nothing else can be meant once that finger has travelled further than a tap allows, so
+   * short, slanted and slow strokes count too instead of being dropped in silence. Gestures with
+   * more fingers keep the stricter limits above, as dots that slip must not run a command.
+   *
+   * <p>The distance is that of the dominant direction. It is below {@link #TAP_MAX_DISTANCE_MM},
+   * which the finger must exceed in any case, so that no stroke falls between a tap and a swipe.
+   */
+  private static final float LONE_SWIPE_MIN_DISTANCE_MM = 3.5f;
+
+  private static final float LONE_SWIPE_MIN_RATIO = 1.3f;
+  private static final int LONE_SWIPE_MIN_SPEED_MM_PER_SECOND = 15;
+
+  /**
    * Pointers held for this duration, without additional pointers added or removed, qualify as a
    * possible hold. Whether a hold is actually produced depends on the {@link HoldRecognizer}.
    */
@@ -123,6 +137,8 @@ class MultitouchHandler {
   private float tapMaxDistancePixels;
   private float swipeMinSpeedPixelsPerSecond;
   private float swipeMinDistancePixels;
+  private float loneSwipeMinSpeedPixelsPerSecond;
+  private float loneSwipeMinDistancePixels;
 
   private long longHoldDurationMinMillis;
 
@@ -160,6 +176,9 @@ class MultitouchHandler {
     tapMaxDistancePixels = Utils.mmToPixels(resources, TAP_MAX_DISTANCE_MM);
     swipeMinSpeedPixelsPerSecond = Utils.mmToPixels(resources, SWIPE_MIN_SPEED_MM_PER_SECOND);
     swipeMinDistancePixels = Utils.mmToPixels(resources, SWIPE_MIN_DISTANCE_MM);
+    loneSwipeMinSpeedPixelsPerSecond =
+        Utils.mmToPixels(resources, LONE_SWIPE_MIN_SPEED_MM_PER_SECOND);
+    loneSwipeMinDistancePixels = Utils.mmToPixels(resources, 1) * LONE_SWIPE_MIN_DISTANCE_MM;
     longHoldDurationMinMillis = HOLD_MIN_DURATION_MS;
     this.multitouchResultListener = multitouchResultListener;
     isAccumulationMode = false;
@@ -436,10 +455,18 @@ class MultitouchHandler {
     }
     float xDiff = finalPointer.get().pointCurrent.x - finalPointer.get().pointInitial.x;
     float yDiff = finalPointer.get().pointCurrent.y - finalPointer.get().pointInitial.y;
-    float xExcess = Math.abs(xDiff) - swipeMinDistancePixels;
-    float yExcess = Math.abs(yDiff) - swipeMinDistancePixels;
+    boolean isLoneFinger = activePointers.isEmpty() && inactivePointers.size() == 1;
+    if (isLoneFinger && finalPointer.get().distanceMoved() <= tapMaxDistancePixels) {
+      // Still a tap.
+      return Optional.empty();
+    }
+    float minDistance = isLoneFinger ? loneSwipeMinDistancePixels : swipeMinDistancePixels;
+    float minSpeed = isLoneFinger ? loneSwipeMinSpeedPixelsPerSecond : swipeMinSpeedPixelsPerSecond;
+    float minRatio = isLoneFinger ? LONE_SWIPE_MIN_RATIO : SWIPE_MIN_RATIO;
+    float xExcess = Math.abs(xDiff) - minDistance;
+    float yExcess = Math.abs(yDiff) - minDistance;
     // Check if the motion is a legitimate swipe.
-    if (!Utils.isVectorNearlyCardinal(new PointF(xDiff, yDiff), SWIPE_MIN_RATIO)) {
+    if (!Utils.isVectorNearlyCardinal(new PointF(xDiff, yDiff), minRatio)) {
       // Reject diagonals even when only one component exceeds the distance threshold.
       return Optional.empty();
     }
@@ -451,15 +478,15 @@ class MultitouchHandler {
     Speed speed = finalPointer.get().computeSpeed();
     if (direction == Direction.LEFT || direction == Direction.RIGHT) {
       // X displacement threshold was met, and exceeds y displacement.
-      if (speed.x < swipeMinSpeedPixelsPerSecond
-          || !fingersTravelSameDirection(recentlyInactivatedPoints, direction)) {
+      if (speed.x < minSpeed
+          || (!isLoneFinger && !fingersTravelSameDirection(recentlyInactivatedPoints, direction))) {
         // Not quick enough or fingers moving different directions.
         return Optional.empty();
       }
     } else if (direction == Direction.UP || direction == Direction.DOWN) {
       // Y displacement threshold was met, and exceeds x displacement.
-      if (speed.y < swipeMinSpeedPixelsPerSecond
-          || !fingersTravelSameDirection(recentlyInactivatedPoints, direction)) {
+      if (speed.y < minSpeed
+          || (!isLoneFinger && !fingersTravelSameDirection(recentlyInactivatedPoints, direction))) {
         // Not quick enough or fingers moving different directions.
         return Optional.empty();
       }
@@ -715,10 +742,12 @@ class MultitouchHandler {
   @VisibleForTesting
   void testing_set_swipeMinDistance(int swipeMinDistancePixels) {
     this.swipeMinDistancePixels = swipeMinDistancePixels;
+    this.loneSwipeMinDistancePixels = swipeMinDistancePixels;
   }
 
   @VisibleForTesting
   void testing_set_swipeMinSpeedPixelsPerSecond(int swipeMinSpeedPixelsPerSecond) {
     this.swipeMinSpeedPixelsPerSecond = swipeMinSpeedPixelsPerSecond;
+    this.loneSwipeMinSpeedPixelsPerSecond = swipeMinSpeedPixelsPerSecond;
   }
 }
