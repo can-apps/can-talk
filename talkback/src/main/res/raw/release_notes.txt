@@ -1,4 +1,16 @@
-CAN Talk 1.0.16
+CAN Talk 1.0.17
+
+Novedades
+
+- Mensajes de voz de WhatsApp: al empezar a grabar con un doble toque, el foco pasa al botón Enviar en lugar de quedarse en Pausar. Puedes llegar a Pausar y a Descartar deslizando a la izquierda.
+
+Correcciones
+
+- Telegram: el gesto de enviar del teclado braille ahora envía el mensaje y respeta la opción de mantener el teclado abierto.
+- Telegram: el botón Enviar responde al doble toque cuando la opción Clic directo está activada.
+- Teléfonos Xiaomi, Redmi y POCO: si falta el permiso para abrir ventanas en segundo plano, Configuración y Texto a voz no se abren desde el menú de CAN Talk. Ahora CAN Talk lo avisa, explica los pasos para activarlo y deja una notificación que lleva a la ficha de la app.
+
+También en esta entrega: novedades de la versión 1.0.16
 
 Correcciones
 
