@@ -288,6 +288,10 @@ public class FocusProcessorForLogicalNavigation {
       }
       return true;
     }
+    AccessibilityNodeInfoCompat unsettledList = TraversalTreeCache.unsettledList();
+    if (unsettledList != null) {
+      forgetCachedRows(unsettledList);
+    }
     AccessibilityNodeInfoCompat pivot = getPivotNodeForNavigationAction(navigationAction);
     if (pivot == null) {
       // Ideally the pivot should never be null. Do the null check in case of exception.
@@ -309,6 +313,18 @@ public class FocusProcessorForLogicalNavigation {
           onScrollOrPageAction(pivot, navigationAction, eventId);
       default -> false;
     };
+  }
+
+  /**
+   * Makes Android read the rows of {@code list} from the app again. Its cache keeps them as they
+   * were before a scroll until the scroll event arrives.
+   */
+  private void forgetCachedRows(@NonNull AccessibilityNodeInfoCompat list) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      service.clearCachedSubtree(list.unwrap());
+    } else {
+      list.refresh();
+    }
   }
 
   /** Performs the swipes that waited for a covered item, in order, until one has to wait too. */
@@ -446,6 +462,24 @@ public class FocusProcessorForLogicalNavigation {
       AccessibilityNodeInfoCompat post = XListFocus.findPivot();
       if (post != null) {
         return post;
+      }
+    }
+
+    // A chat app keeps input focus in its message box. When the app draws the list again and
+    // accessibility focus is lost with the old row, carry on from that row if it is still there,
+    // rather than jumping to the message box.
+    if (pivot != null && !pivot.isAccessibilityFocused()) {
+      AccessibilityNodeInfoCompat lastPivot = TraversalTreeCache.lastPivot();
+      if (lastPivot != null
+          && lastPivot.getWindowId() == pivot.getWindowId()
+          && actorState.getFocusHistory().lastAccessibilityFocusedNodeEquals(lastPivot)) {
+        AccessibilityNodeInfoCompat root = AccessibilityNodeInfoUtils.getRoot(pivot);
+        AccessibilityNodeInfoCompat row =
+            (root == null) ? null : TraversalTreeCache.lastPivotRowIn(root);
+        if (row != null) {
+          LogUtils.d(TAG, "Focus was lost; carrying on from the same list row.");
+          pivot = row;
+        }
       }
     }
 
@@ -2396,8 +2430,13 @@ public class FocusProcessorForLogicalNavigation {
       AccessibilityNodeInfoCompat scrollableNode,
       AccessibilityNodeInfoCompat nodeToFocus,
       EventId eventId) {
-    return pipeline.returnFeedback(
-        eventId, Feedback.scrollEnsureOnScreen(scrollableNode, nodeToFocus));
+    boolean scrolled =
+        pipeline.returnFeedback(
+            eventId, Feedback.scrollEnsureOnScreen(scrollableNode, nodeToFocus));
+    if (scrolled && CoveredItems.isItemList(scrollableNode)) {
+      TraversalTreeCache.onListMoved(scrollableNode);
+    }
+    return scrolled;
   }
 
   private boolean setAccessibilityFocusInternal(
@@ -2418,9 +2457,10 @@ public class FocusProcessorForLogicalNavigation {
     // scroll record.
     resetScrollRecord(eventId);
 
-    return pipeline.returnFeedback(
-        eventId,
-        Feedback.focus(
+    boolean focused =
+        pipeline.returnFeedback(
+            eventId,
+            Feedback.focus(
                 target,
                 FocusActionInfo.builder()
                     .setSourceAction(FocusActionInfo.LOGICAL_NAVIGATION)
@@ -2430,6 +2470,12 @@ public class FocusProcessorForLogicalNavigation {
                     .setForceMuteFeedback(linkIndex >= 0)
                     .build())
             .setForceRefocus(true));
+    if (focused) {
+      // If the app removes this node before the next swipe, carry on from here, not from where this
+      // swipe started.
+      TraversalTreeCache.rememberPivot(target);
+    }
+    return focused;
   }
 
   //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -3252,10 +3298,15 @@ public class FocusProcessorForLogicalNavigation {
       }
     }
 
-    if (XAppProfile.isIn(scrolledNode) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-      // X's events come later than this, so Android still has the posts as they were before the
-      // scroll, and those that have just scrolled in would be skipped as not visible.
-      service.clearCachedSubtree(scrolledNode.unwrap());
+    boolean isItemList = CoveredItems.isItemList(scrolledNode);
+    if (isItemList || XAppProfile.isIn(scrolledNode)) {
+      // The app's events can come later than this, so Android still has the rows as they were
+      // before the scroll. Those that have just scrolled in would be skipped as not visible, and
+      // those whose views are reused would be looked for where they no longer are.
+      forgetCachedRows(scrolledNode);
+    }
+    if (isItemList) {
+      TraversalTreeCache.onListMoved(scrolledNode);
     }
 
     // Local TraversalStrategy generated in sub-tree of scrolledNode.
@@ -3267,8 +3318,21 @@ public class FocusProcessorForLogicalNavigation {
             sourceAction.targetType, localTraversalStrategy.getSpeakingNodesCache());
     Rect previousRect = new Rect();
     focusBeforeScroll.getBoundsInScreen(previousRect);
+    int previousRow = TraversalTreeCache.rowOf(focusBeforeScroll);
+    String previousText = TraversalTreeCache.textOf(focusBeforeScroll);
+    boolean pivotPresent = focusBeforeScroll.refresh();
+    // The list may have reused the pivot's view for another row, far from where the pivot was.
+    int rowNow = TraversalTreeCache.rowOf(focusBeforeScroll);
+    boolean pivotReused =
+        isItemList
+            && pivotPresent
+            && previousRow >= 0
+            && rowNow >= 0
+            && rowNow != previousRow
+            && (previousText.isEmpty()
+                || !previousText.equals(TraversalTreeCache.textOf(focusBeforeScroll)));
     boolean validAccessibilityFocus =
-        focusBeforeScroll.refresh() && AccessibilityNodeInfoUtils.isVisible(focusBeforeScroll);
+        pivotPresent && !pivotReused && AccessibilityNodeInfoUtils.isVisible(focusBeforeScroll);
 
     NavigationAction navigationAction =
         NavigationAction.Builder.copy(sourceAction)
@@ -3304,10 +3368,25 @@ public class FocusProcessorForLogicalNavigation {
         return;
       }
     } else {
-      // Try to find the next focusable node based on current focus.
+      // Try to find the next focusable node based on the row of the old focus, or else on the old
+      // focus itself, unless its view is another row now.
       nodeToFocus =
-          TraversalStrategyUtils.searchFocus(
-              localTraversalStrategy, focusBeforeScroll, sourceAction.searchDirection, nodeFilter);
+          isItemList
+              ? findFocusInNextRow(
+                  scrolledNode,
+                  previousRow,
+                  sourceAction.searchDirection,
+                  localTraversalStrategy,
+                  nodeFilter)
+              : null;
+      if (nodeToFocus == null && !pivotReused) {
+        nodeToFocus =
+            TraversalStrategyUtils.searchFocus(
+                localTraversalStrategy,
+                focusBeforeScroll,
+                sourceAction.searchDirection,
+                nodeFilter);
+      }
       // Fallback solution: Use the first/last item under scrollable node as the target.
       if (nodeToFocus == null) {
         nodeToFocus =
@@ -3354,6 +3433,49 @@ public class FocusProcessorForLogicalNavigation {
     }
 
     setAccessibilityFocusInternal(nodeToFocus, navigationAction, eventId);
+  }
+
+  /**
+   * Returns what to focus in the row of {@code list} that is nearest to {@code row} in the search
+   * direction, for when the node of that row has gone or shows another row. Returns null if the row
+   * is unknown, nothing beyond it is on screen, or the rows have several items, where the next item
+   * can be in the same row.
+   */
+  private @Nullable AccessibilityNodeInfoCompat findFocusInNextRow(
+      @NonNull AccessibilityNodeInfoCompat list,
+      int row,
+      @SearchDirection int searchDirection,
+      TraversalStrategy traversalStrategy,
+      Filter<AccessibilityNodeInfoCompat> nodeFilter) {
+    CollectionInfoCompat collection = list.getCollectionInfo();
+    if (row < 0 || collection == null || collection.getColumnCount() > 1) {
+      return null;
+    }
+    boolean forward =
+        TraversalStrategyUtils.getLogicalDirection(
+                searchDirection, WindowUtils.isScreenLayoutRTL(service))
+            == SEARCH_FOCUS_FORWARD;
+    boolean towardHigherRows = forward != AutoScrollSuccessCheckerImpl.indexesRunUpward(list);
+    AccessibilityNodeInfoCompat nearest = null;
+    int nearestRow = -1;
+    for (int i = 0; i < list.getChildCount(); i++) {
+      AccessibilityNodeInfoCompat child = list.getChild(i);
+      if (child == null || !child.isVisibleToUser()) {
+        continue;
+      }
+      int childRow = TraversalTreeCache.rowOf(child);
+      if (childRow < 0 || (towardHigherRows ? childRow <= row : childRow >= row)) {
+        continue;
+      }
+      if (nearest == null || (towardHigherRows ? childRow < nearestRow : childRow > nearestRow)) {
+        nearest = child;
+        nearestRow = childRow;
+      }
+    }
+    return nearest == null
+        ? null
+        : TraversalStrategyUtils.findFirstFocusInNodeTree(
+            traversalStrategy, nearest, searchDirection, nodeFilter);
   }
 
   @VisibleForTesting

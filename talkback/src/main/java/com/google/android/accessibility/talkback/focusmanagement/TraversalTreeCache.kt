@@ -86,6 +86,14 @@ object TraversalTreeCache {
 
   private const val NO_WINDOW_ID = -1
 
+  private const val NO_ROW = -1
+
+  /**
+   * How long a list can go on moving after a scroll action, plus the 100 ms that Android can hold
+   * back the event about it. ListView scrolls a page in 200 ms.
+   */
+  private const val LIST_SETTLE_MS = 450L
+
   private var root: AccessibilityNodeInfoCompat? = null
   private var strategy: OrderedTraversalStrategy? = null
   private var lastClearReason = "start"
@@ -96,6 +104,13 @@ object TraversalTreeCache {
   /** Where the last navigation started, so a removed node does not send the user to the top. */
   private var lastPivotTop = Int.MIN_VALUE
   private var lastPivotWindowId = NO_WINDOW_ID
+  private var lastPivotNode: AccessibilityNodeInfoCompat? = null
+  private var lastPivotText = ""
+  private var lastPivotRow = NO_ROW
+
+  /** A list that has just scrolled, and until when its nodes are not to be trusted. */
+  private var movedList: AccessibilityNodeInfoCompat? = null
+  private var movedUntil = 0L
 
   /** Returns the saved order of [root] if it has one and it contains [pivot]. */
   @JvmStatic
@@ -167,6 +182,64 @@ object TraversalTreeCache {
     pivot.getBoundsInScreen(bounds)
     lastPivotTop = bounds.top
     lastPivotWindowId = pivot.windowId
+    lastPivotNode = pivot
+    lastPivotText = textOf(pivot)
+    lastPivotRow = rowOf(pivot)
+  }
+
+  /**
+   * Notes that [list] has just been scrolled. A list reuses the views of the rows that leave the
+   * screen for those that come in, and a reused view keeps its node ID. So until the app's events
+   * arrive, both the saved order and Android's node cache can hold a row that is now another one
+   * at the other end of the list, and a swipe from it would jump back or ahead.
+   */
+  @JvmStatic
+  fun onListMoved(list: AccessibilityNodeInfoCompat) {
+    clear("list moved")
+    movedList = list
+    movedUntil = SystemClock.uptimeMillis() + LIST_SETTLE_MS
+  }
+
+  /** The list whose nodes must be read from the app again before a navigation, or null. */
+  @JvmStatic
+  fun unsettledList(): AccessibilityNodeInfoCompat? {
+    if (movedList != null && SystemClock.uptimeMillis() >= movedUntil) {
+      movedList = null
+    }
+    return movedList
+  }
+
+  /** The row of [node] in its list, or -1. */
+  @JvmStatic
+  fun rowOf(node: AccessibilityNodeInfoCompat): Int = node.collectionItemInfo?.rowIndex ?: NO_ROW
+
+  /** The text of [node] itself, which tells whether its view now shows another row. */
+  @JvmStatic
+  fun textOf(node: AccessibilityNodeInfoCompat): String =
+    AccessibilityNodeInfoUtils.getNodeText(node)?.toString().orEmpty()
+
+  /** The node that the last navigation started from or went to. */
+  @JvmStatic
+  fun lastPivot(): AccessibilityNodeInfoCompat? = lastPivotNode
+
+  /**
+   * The list row the user was last on, if it is still in the window of [root], for when the app has
+   * drawn its list again and accessibility focus was lost with the old view. Null when the user was
+   * not on a list row, or when it can't be told for certain which row it is now.
+   */
+  @JvmStatic
+  fun lastPivotRowIn(root: AccessibilityNodeInfoCompat): AccessibilityNodeInfoCompat? {
+    if (lastPivotRow == NO_ROW || root.windowId != lastPivotWindowId) {
+      return null
+    }
+    val rows =
+      (runCatching { OrderedTraversalStrategy(root) }.getOrNull() ?: return null)
+        .dumpTree()
+        .filter { it.isVisibleToUser && rowOf(it) != NO_ROW && textOf(it) == lastPivotText }
+    // With the same text, the same row number is the best match. Rows added before it change the
+    // number, and then only a text that no other row has will do.
+    return rows.firstOrNull { rowOf(it) == lastPivotRow }
+      ?: rows.singleOrNull()?.takeIf { lastPivotText.isNotEmpty() }
   }
 
   /**
@@ -207,6 +280,10 @@ object TraversalTreeCache {
   /** Saves the order of [root], replacing any saved order. */
   @JvmStatic
   fun put(root: AccessibilityNodeInfoCompat, strategy: OrderedTraversalStrategy) {
+    if (unsettledList() != null) {
+      // Rows may still be changing places.
+      return
+    }
     this.root = root
     this.strategy = strategy
     firstIgnoredChangeTime = 0L

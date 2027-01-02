@@ -167,6 +167,7 @@ final class CoveredItems {
     if (!host.showOnScreen(target, eventId)) {
       return false;
     }
+    TraversalTreeCache.onListMoved(list);
     LogUtils.d(TAG, "Showing the target first: an item before it may be covered.");
     Reveal started =
         new Reveal(
@@ -283,7 +284,7 @@ final class CoveredItems {
   }
 
   /** Whether {@code list} is a list or grid of items, which creates only the items on screen. */
-  private static boolean isItemList(AccessibilityNodeInfoCompat list) {
+  static boolean isItemList(AccessibilityNodeInfoCompat list) {
     int role = Role.getRole(list);
     return list.getCollectionInfo() != null || role == Role.ROLE_LIST || role == Role.ROLE_GRID;
   }
