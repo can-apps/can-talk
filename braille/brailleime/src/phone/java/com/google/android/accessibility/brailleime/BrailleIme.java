@@ -116,6 +116,7 @@ import com.google.android.accessibility.brailleime.tutorial.TutorialView.Tutoria
 import com.google.android.accessibility.utils.AccessibilityServiceCompatUtils.Constants;
 import com.google.android.accessibility.utils.BuildVersionUtils;
 import com.google.android.accessibility.utils.KeyboardUtils;
+import com.google.android.accessibility.utils.TelegramAppProfile;
 import com.google.android.accessibility.utils.input.CursorGranularity;
 import com.google.android.accessibility.utils.output.SpeechController;
 import com.google.android.accessibility.utils.output.SpeechController.UtteranceCompleteRunnable;
@@ -836,7 +837,7 @@ public class BrailleIme extends InputMethodService {
     if (inputConnection == null || editorInfo == null) {
       return;
     }
-    int editorAction = editorInfo.imeOptions & EditorInfo.IME_MASK_ACTION;
+    int editorAction = TelegramAppProfile.submitAction(editorInfo);
     BrailleImeLog.d(TAG, "performEnterAction editorAction = " + editorAction);
     if (editorAction != EditorInfo.IME_ACTION_SEND
         || !BrailleUserPreferences.readKeepKeyboardOpenAfterSend(this)) {

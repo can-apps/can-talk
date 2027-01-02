@@ -37,6 +37,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.accessibility.utils.Performance.EventId
+import com.google.android.accessibility.utils.TelegramAppProfile
 import com.google.android.libraries.accessibility.utils.log.LogUtils
 import java.util.function.BooleanSupplier
 import kotlin.math.abs
@@ -290,8 +291,8 @@ internal constructor(
     /**
      * Where to touch [node] on the screen, or null if a touch would not do what clicking it does:
      * it isn't on the screen, or it is a text field or a slider, where a touch puts the cursor or
-     * sets the value where it lands, or the screen is magnified, so that the node is not where its
-     * bounds say.
+     * sets the value where it lands, or a Telegram button that ignores a touch in its middle, or the
+     * screen is magnified, so that the node is not where its bounds say.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun screenPoint(
@@ -299,6 +300,9 @@ internal constructor(
       node: AccessibilityNodeInfoCompat,
     ): Point? {
       if (node.isEditable || node.rangeInfo != null) {
+        return null
+      }
+      if (TelegramAppProfile.ignoresTouchInTheMiddle(node)) {
         return null
       }
       val magnification = service.magnificationController.magnificationConfig
